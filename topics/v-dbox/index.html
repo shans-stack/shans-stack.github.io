@@ -60,6 +60,7 @@
       <li data-en="&lt;a class=&quot;gen-source&quot; href=&quot;https://docs.vastdata.com/reference/docs/dbox-df-3015df-3060-ceres-datasheet&quot;&gt;VAST Ceres V1 Datasheet&lt;/a&gt;"><a class="gen-source" href="https://docs.vastdata.com/reference/docs/dbox-df-3015df-3060-ceres-datasheet">VAST Ceres V1 数据表</a></li>
       <li data-en="&lt;a class=&quot;gen-source&quot; href=&quot;https://docs.vastdata.com/reference/docs/dbox-df-5630-df-5660-mavericks-15mlk-datasheet&quot;&gt;VAST Mavericks 1.5 (MLK) Datasheet&lt;/a&gt;"><a class="gen-source" href="https://docs.vastdata.com/reference/docs/dbox-df-5630-df-5660-mavericks-15mlk-datasheet">VAST Mavericks 1.5 (MLK) 数据表</a></li>
       <li data-en="&lt;a class=&quot;gen-source&quot; href=&quot;https://docs.vastdata.com/reference/docs/dbox-df-56xx-mavericks-singledual-nic-datasheet&quot;&gt;VAST Mavericks DF-56xx Datasheet&lt;/a&gt;"><a class="gen-source" href="https://docs.vastdata.com/reference/docs/dbox-df-56xx-mavericks-singledual-nic-datasheet">VAST Mavericks DF-56xx 数据表</a></li>
+      <li data-en="&lt;a class=&quot;gen-source&quot; href=&quot;https://finance.yahoo.com/technology/ai/articles/supermicro-launches-1u-flash-dbox-140500706.html&quot;&gt;Supermicro press release&lt;/a&gt;"><a class="gen-source" href="https://finance.yahoo.com/technology/ai/articles/supermicro-launches-1u-flash-dbox-140500706.html">Supermicro 新闻稿</a></li>
       <li data-en="Animations are schematic and show no measured numbers.">动画为示意，不代表实测数字。</li>
     </ul></div>
   </div>
@@ -109,11 +110,13 @@ window.SS_TOPIC_CFG={
    "b": [
     [
      "<p>DBox 是 VAST 定制的存储箱，属于 JBOF（只装盘、不跑存储软件的盘柜）。集群的全部数据和元数据都放在 DBox 里，CNode 经 NVMe-oF 网络直接读写这些盘。</p>",
-     "<p>这里以双 DNode 的 Mavericks 为例。SCM（存储级内存）用作持久写缓冲和元数据介质，QLC 闪存用于长期保存数据。Ceres 托盘与介质配置见硬件配置。</p>"
+     "<p>这里以双 DNode 的 Mavericks 为例。SCM（存储级内存）用作持久写缓冲和元数据介质，QLC 闪存用于长期保存数据。Ceres 托盘与介质配置见硬件配置。</p>",
+     "<p>Supermicro 于 2026-12-01 发布与 VAST 联合设计的 1U 全闪 DBox：前面 32 个 E1.L 盘位，SCM 与大容量 QLC 混装，每台裸容量 2.95PB；控制器是双热插拔的 AMD EPYC canister，四个 400GbE 或 NDR InfiniBand 口，每台最高 1.6Tb/s。新闻稿没给型号和 SCM、QLC 的块数。 截至 2026-12-01，出自 <a class=\"gen-source\" href=\"https://finance.yahoo.com/technology/ai/articles/supermicro-launches-1u-flash-dbox-140500706.html\">Supermicro 新闻稿</a>。</p>"
     ],
     [
      "<p>A DBox is VAST's custom storage enclosure, a JBOF (an enclosure that holds drives and runs no storage software). All the cluster's data and metadata live in DBoxes, and CNodes read and write those drives directly over the NVMe-oF network.</p>",
-     "<p>The next steps use a dual-DNode Mavericks as the example. Storage-class memory (SCM) provides persistent write buffering and metadata storage, while QLC flash holds long-term data. The Hardware Configurations section covers Ceres trays and media.</p>"
+     "<p>The next steps use a dual-DNode Mavericks as the example. Storage-class memory (SCM) provides persistent write buffering and metadata storage, while QLC flash holds long-term data. The Hardware Configurations section covers Ceres trays and media.</p>",
+     "<p>On 2026-12-01 Supermicro announced a 1U all-flash DBox co-designed with VAST: 32 front E1.L bays mixing SCM and high-capacity QLC for 2.95PB of raw capacity per enclosure, dual hot-swap AMD EPYC canisters, and four 400GbE or NDR InfiniBand ports for up to 1.6Tb/s. The release gives no model number or SCM and QLC drive counts. As of 2026-12-01, from <a class=\"gen-source\" href=\"https://finance.yahoo.com/technology/ai/articles/supermicro-launches-1u-flash-dbox-140500706.html\">Supermicro press release</a>.</p>"
     ]
    ]
   },

@@ -55,7 +55,7 @@
     <div><h3 data-en="Read Next">接着看</h3><ul id="relnext"></ul></div>
     <div class="src"><h3 data-en="Sources">出处</h3><ul>
       <li data-en="&lt;a href=&quot;https://docs.nvidia.com/networking-ethernet-software/cumulus-linux-516/Layer-3/Routing/Equal-Cost-Multipath-Load-Sharing/&quot;&gt;Cumulus Linux · ECMP, Queue Awareness, and Adaptive Routing&lt;/a&gt;"><a href="https://docs.nvidia.com/networking-ethernet-software/cumulus-linux-516/Layer-3/Routing/Equal-Cost-Multipath-Load-Sharing/">Cumulus Linux · ECMP、队列感知与自适应路由</a></li>
-      <li data-en="&lt;a href=&quot;https://docs.nvidia.com/networking/display/infiniband-cluster-bring-up-procedure-v1-0.0.pdf&quot;&gt;NVIDIA · InfiniBand Cluster Bring-Up Procedure, Adaptive Routing Groups&lt;/a&gt;"><a href="https://docs.nvidia.com/networking/display/infiniband-cluster-bring-up-procedure-v1-0.0.pdf">NVIDIA · InfiniBand 集群启用指南，自适应路由组</a></li>
+      <li data-en="&lt;a href=&quot;https://enterprise-support.nvidia.com/s/article/Recommended-Topologies-for-Implementing-an-HPC-Cluster-with-NVIDIA-Quantum-InfiniBand-Solutions-Part-2&quot;&gt;NVIDIA · Adaptive Routing, HBF and SHIELD for Quantum InfiniBand&lt;/a&gt;"><a href="https://enterprise-support.nvidia.com/s/article/Recommended-Topologies-for-Implementing-an-HPC-Cluster-with-NVIDIA-Quantum-InfiniBand-Solutions-Part-2">NVIDIA · Quantum InfiniBand 自适应路由、HBF 与 SHIELD 配置</a></li>
       <li data-en="&lt;a href=&quot;https://www.opencompute.org/documents/ocp-mrc-1-0-pdf&quot;&gt;OCP · MRC Specification, Receive Window and Congestion Control&lt;/a&gt;"><a href="https://www.opencompute.org/documents/ocp-mrc-1-0-pdf">OCP · MRC 规范，接收窗口与拥塞控制</a></li>
     </ul></div>
   </div>
@@ -157,10 +157,10 @@ window.SS_TOPIC_CFG={
    ],
    "b": [
     [
-     "<p>以运行 Cumulus Linux 的以太网实现为例，交换机可对符合条件的 IP 包在 ECMP 成员端口间逐包选择。NVIDIA 的 InfiniBand 部署文档给出另一种实现，子网管理器为目的地配置自适应路由组，交换机从组内出口转发。适用的流量和候选范围由具体实现决定。</p>"
+     "<p>以运行 Cumulus Linux 的以太网实现为例，交换机可对符合条件的 IP 包在 ECMP 成员端口间逐包选择。NVIDIA 的 InfiniBand 配置文档给出另一种实现，子网管理器为目的地配置自适应路由组，交换机从组内出口转发。适用的流量和候选范围由具体实现决定。</p>"
     ],
     [
-     "<p>In the Ethernet implementation documented for Cumulus Linux, a switch can select an ECMP member port for each eligible IP packet. NVIDIA’s InfiniBand deployment guide describes adaptive routing groups set up by the subnet manager for destinations. The switch selects an output port from the group. Eligibility and the set of candidate ports depend on the implementation.</p>"
+     "<p>In the Ethernet implementation documented for Cumulus Linux, a switch can select an ECMP member port for each eligible IP packet. NVIDIA’s InfiniBand configuration guide describes adaptive routing groups set up by the subnet manager for destinations. The switch selects an output port from the group. Eligibility and the set of candidate ports depend on the implementation.</p>"
     ]
    ]
   },

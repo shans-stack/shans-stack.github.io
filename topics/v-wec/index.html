@@ -60,7 +60,7 @@
     <div class="src"><h3 data-en="Sources">出处</h3><ul>
       <li data-en="&lt;a href=&quot;https://assets.ctfassets.net/2f3meiv6rg5s/6lLiTeHJnDlaXR2k8kbvvR/267afb649931f68a8c7cfc6655da53c3/WP-VAST-AI-Operating-System_VAST-Data-2026.pdf#page=65&quot;&gt;VAST AI OS White Paper: Data Protection and Locally Decodable Codes&lt;/a&gt;"><a href="https://assets.ctfassets.net/2f3meiv6rg5s/6lLiTeHJnDlaXR2k8kbvvR/267afb649931f68a8c7cfc6655da53c3/WP-VAST-AI-Operating-System_VAST-Data-2026.pdf#page=65">VAST AI OS 白皮书：数据保护及本地可解码纠删码</a></li>
       <li data-en="&lt;a href=&quot;https://docs.vastdata.com/docs/understanding-vast-capacity&quot;&gt;VAST: Understanding VAST Capacity&lt;/a&gt;"><a href="https://docs.vastdata.com/docs/understanding-vast-capacity">VAST 容量文档：Classic 配置的条带示例</a></li>
-      <li data-en="&lt;a href=&quot;https://docs.vastdata.com/docs-5-4/docs/en/dbox-high-availability&quot;&gt;VAST 5.4: DBox High Availability&lt;/a&gt;"><a href="https://docs.vastdata.com/docs-5-4/docs/en/dbox-high-availability">VAST 5.4 管理指南：DBox 高可用</a></li>
+      <li data-en="&lt;a href=&quot;https://docs.vastdata.com/docs-5-5/docs/dbox-high-availability&quot;&gt;VAST 5.5: DBox High Availability&lt;/a&gt;"><a href="https://docs.vastdata.com/docs-5-5/docs/dbox-high-availability">VAST 5.5 管理指南：DBox 高可用</a></li>
       <li data-en="&lt;a href=&quot;https://www.usenix.org/legacy/event/fast09/tech/full_papers/plank/plank.pdf&quot;&gt;USENIX FAST: Reed–Solomon Erasure Coding (Section 2)&lt;/a&gt;"><a href="https://www.usenix.org/legacy/event/fast09/tech/full_papers/plank/plank.pdf">USENIX FAST：Reed–Solomon 纠删码（第 2 节）</a></li>
       <li data-en="Animations are schematic and do not show measured figures.">动画为示意，不代表实测数字。</li>
     </ul></div>
@@ -145,11 +145,11 @@ window.SS_TOPIC_CFG={
    "b": [
     [
      "<p>校验占比为校验块数除以条带总块数。校验块数相同时，数据块越多，校验占比越低。白皮书中的 146+4 Classic 示例可容忍最多 4 块 SSD 同时离线（截至 2026-11-23）。</p>",
-     "<p>VAST 容量指南给出的满配 Classic 示例为 1 台 DBox 36+4、2 台 80+4、3 台 124+4、4 台及以上 146+4。整箱容错会限制每台 DBox 的条带块数。VAST 5.4 文档的 8 台 DBox 示例初始条带最多 16 块，其中 4 块为校验，占 25%（截至 2026-11-23）。</p>"
+     "<p>VAST 容量指南给出的满配 Classic 示例为 1 台 DBox 36+4、2 台 80+4、3 台 124+4、4 台及以上 146+4。整箱容错会限制每台 DBox 的条带块数。VAST 5.5 文档的 8 台 DBox 示例中，每个条带最多 16 块，其中 4 块为校验，占 25%（截至 2026-12-18）。</p>"
     ],
     [
      "<p>The parity fraction is the number of parity blocks divided by the total number of blocks. For a fixed parity count, more data blocks lower the fraction. The white paper’s 146+4 Classic example tolerates up to four concurrent SSD outages (as of 2026-11-23).</p>",
-     "<p>The capacity guide’s fully populated Classic examples are 36+4 with one DBox, 80+4 with two, 124+4 with three, and 146+4 with at least four. Enclosure-level protection limits the blocks placed on each DBox. In the VAST 5.4 guide’s eight-DBox example, an initial stripe contains up to 16 blocks, with four parity blocks making up 25% (as of 2026-11-23).</p>"
+     "<p>The capacity guide’s fully populated Classic examples are 36+4 with one DBox, 80+4 with two, 124+4 with three, and 146+4 with at least four. Enclosure-level protection limits the blocks placed on each DBox. In the VAST 5.5 guide’s eight-DBox example, a stripe contains up to 16 blocks, with four parity blocks making up 25% (as of 2026-12-18).</p>"
     ]
    ]
   },

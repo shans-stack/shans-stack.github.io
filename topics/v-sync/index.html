@@ -54,6 +54,11 @@
     <div><h3 data-en="Read First">先看</h3><ul id="relprev"></ul></div>
     <div><h3 data-en="Read Next">接着看</h3><ul id="relnext"></ul></div>
     <div class="src"><h3 data-en="Sources">出处</h3><ul>
+      <li data-en="&lt;a href=&quot;https://docs.vastdata.com/develop/docs/about-syncengine-3-5&quot;&gt;SyncEngine 3.5 · About SyncEngine&lt;/a&gt;"><a href="https://docs.vastdata.com/develop/docs/about-syncengine-3-5">SyncEngine 3.5 · About SyncEngine</a></li>
+      <li data-en="&lt;a href=&quot;https://docs.vastdata.com/develop/docs/migrate-from-vast-s3-to-s3-3-5&quot;&gt;SyncEngine 3.5 · Migrate from VAST S3 to S3&lt;/a&gt;"><a href="https://docs.vastdata.com/develop/docs/migrate-from-vast-s3-to-s3-3-5">SyncEngine 3.5 · Migrate from VAST S3 to S3</a></li>
+      <li data-en="&lt;a href=&quot;https://docs.vastdata.com/develop/docs/migrate-from-sharepoint-to-vast-s3-3-5&quot;&gt;SyncEngine 3.5 · Migrate from SharePoint to VAST S3&lt;/a&gt;"><a href="https://docs.vastdata.com/develop/docs/migrate-from-sharepoint-to-vast-s3-3-5">SyncEngine 3.5 · Migrate from SharePoint to VAST S3</a></li>
+      <li data-en="&lt;a href=&quot;https://docs.vastdata.com/develop/docs/migrate-from-nfs-export-to-vast-nfs-3-5&quot;&gt;SyncEngine 3.5 · Migrate from NFS Export to VAST NFS&lt;/a&gt;"><a href="https://docs.vastdata.com/develop/docs/migrate-from-nfs-export-to-vast-nfs-3-5">SyncEngine 3.5 · Migrate from NFS Export to VAST NFS</a></li>
+      <li data-en="&lt;a href=&quot;https://docs.vastdata.com/develop/docs/vast-syncengine-3-5-0-release-notes-3-5&quot;&gt;VAST SyncEngine 3.5.0 Release Notes&lt;/a&gt;"><a href="https://docs.vastdata.com/develop/docs/vast-syncengine-3-5-0-release-notes-3-5">SyncEngine 3.5.0 发布说明</a></li>
       <li data-en="&lt;a href=&quot;https://docs.vastdata.com/develop/docs/about-syncengine-3-4&quot;&gt;SyncEngine 3.4 · About SyncEngine&lt;/a&gt;"><a href="https://docs.vastdata.com/develop/docs/about-syncengine-3-4">SyncEngine 3.4 · About SyncEngine</a></li>
       <li data-en="&lt;a href=&quot;https://docs.vastdata.com/develop/docs/deploy-syncengine-3-4&quot;&gt;SyncEngine 3.4 · Deploy SyncEngine&lt;/a&gt;"><a href="https://docs.vastdata.com/develop/docs/deploy-syncengine-3-4">SyncEngine 3.4 · Deploy SyncEngine</a></li>
       <li data-en="&lt;a href=&quot;https://docs.vastdata.com/develop/docs/migrate-from-nfs-export-to-vast-nfs-3-4&quot;&gt;SyncEngine 3.4 · Migrate from NFS Export to VAST NFS&lt;/a&gt;"><a href="https://docs.vastdata.com/develop/docs/migrate-from-nfs-export-to-vast-nfs-3-4">SyncEngine 3.4 · Migrate from NFS Export to VAST NFS</a></li>
@@ -92,15 +97,129 @@
 <script src="../../assets/core.js?v=6073ae82"></script>
 <script src="../../assets/anim/v-sync.js?v=69fd625e"></script>
 <script>
-window.SS_TOPIC_CFG={anim:'v-sync',ar:[960/520,480/620],
-  steps:[
-    {"t": ["源端与目标端", "Sources and destinations"], "d": ["对象存储和协作平台的数据可迁入 VAST S3，NFS 导出目录可迁入 VAST NFS。", "Object stores and collaboration platforms can migrate to VAST S3, and NFS exports can migrate to VAST NFS."], "b": [["<p>SyncEngine 用于迁移现有数据，并可在初次迁移后重新同步。S3、Google Cloud Storage、Confluence、Google Drive 和 OneDrive 可迁入 VAST S3。NFS 导出目录可迁入 VAST NFS。</p>", "<p>SyncEngine 3.4 也支持 POSIX 到 POSIX。POSIX 连接器以 worker 本机可访问的路径为端点。</p>"], ["<p>SyncEngine migrates existing data and can resynchronize it after the initial migration. S3, Google Cloud Storage, Confluence, Google Drive, and OneDrive can migrate to VAST S3. NFS exports can migrate to VAST NFS.</p>", "<p>SyncEngine 3.4 also supports POSIX-to-POSIX transfers. A POSIX connector uses a path accessible on the worker host.</p>"]]},
-    {"t": ["控制平面、worker 与连接器", "Control plane, workers, and connectors"], "d": ["控制平面调度和监控作业，worker 根据连接器配置在源端和目标端之间传输数据。", "The control plane schedules and monitors jobs. Workers transfer data between endpoints configured through connectors."], "b": [["<p>连接器定义如何访问存储端点。迁移配置指定源连接器、目标连接器以及两端的路径。每次运行迁移配置会启动一个同步作业。</p>", "<p>控制平面负责调度和协同。部署在多台主机上的 worker 容器执行迁移任务，迁移可通过 worker 标签选择执行任务的 worker。</p>"], ["<p>A connector defines how to reach a storage endpoint. A migration configuration specifies the source and destination connectors and their paths. Each run starts a synchronization job.</p>", "<p>The control plane coordinates tasks across worker containers on multiple hosts. A migration can select workers using a worker label.</p>"]]},
-    {"t": ["并行遍历与分批复制", "Parallel traversal and batched copying"], "d": ["以 NFS 迁移为例，SyncEngine 遍历源目录树，将发现的文件分批交给 worker 复制。", "In an NFS migration, SyncEngine walks the source directory tree and assigns batches of discovered files to workers."], "b": [["<p>目录遍历从指定源路径开始，发现的子目录可并行扫描。发现与复制分成不同任务，worker 领取成批的文件传输任务。</p>", "<p>NFS 连接器经 NFSv3 扫描源导出目录，在共享索引路径下保存扫描结果，并使用 rsync 将文件复制到目标导出目录。</p>"], ["<p>Traversal starts at the source path and discovered subdirectories can be scanned in parallel. Discovery and copying are separate tasks, with workers picking up batches of files to transfer.</p>", "<p>The NFS connector scans the source export over NFSv3, stores the resulting index under a shared path, and uses rsync to copy files to the destination export.</p>"]]},
-    {"t": ["手动、定期和事件驱动同步", "Manual, scheduled, and event-driven synchronization"], "d": ["迁移可手动启动或按间隔重新同步。AWS S3 源也可使用 SQS 通知进行增量同步。", "Run a migration on demand or at intervals. An AWS S3 source can also use SQS notifications for incremental synchronization."], "b": [["<p>配置源 bucket 向 AWS SQS 发送通知后，SyncEngine 可根据通知同步变化的对象。全量重同步可补齐因通知缺失而漏掉的变更。</p>", "<p>对于 S3 到 VAST S3 的迁移，可配置跳过目标端已有对象。镜像删除默认关闭，启用后源端删除可传播到目标端。</p>"], ["<p>When the source bucket publishes notifications to AWS SQS, SyncEngine can use them to synchronize changed objects. A full resynchronization can reconcile changes missed by the notification queue.</p>", "<p>For S3-to-VAST S3 migrations, an option skips objects already present at the destination. Mirror deletions are off by default. Enabling them lets source deletions propagate to the destination.</p>"]]},
-    {"t": ["文档格式与 S3 ACL", "Document formats and S3 ACLs"], "d": ["Confluence 和 Google Drive 可将内容转成 Markdown，源权限会映射为目标对象的 S3 ACL。", "Confluence and Google Drive content can be converted to Markdown, and source permissions are mapped to destination S3 ACLs."], "b": [["<p>迁移目标是 VAST S3。Confluence 和 Google Drive 连接器默认保留 PDF 和 Markdown 的原格式，其余支持转换的内容可转为 Markdown。OneDrive 保留所迁移内容的原格式。</p>", "<p>迁移时可按配置排除指定用户、组或域。OneDrive 的权限转换只映射 <code>read</code> 和 <code>owner</code> 角色。</p>"], ["<p>The destination is VAST S3. The Confluence and Google Drive connectors keep PDF and Markdown in their original format by default and can convert other supported content to Markdown. OneDrive keeps migrated content in its original format.</p>", "<p>The migration can exclude specified users, groups, or domains. OneDrive permission conversion maps the <code>read</code> and <code>owner</code> roles.</p>"]]},
-    {"t": ["将 POSIX 元数据写入 DataBase", "Indexing POSIX metadata in DataBase"], "d": ["索引作业扫描 worker 上的 POSIX 路径，每次运行将文件和目录的元数据写入一张 DataBase 表。", "An indexing job scans a POSIX path on a worker and writes file and directory metadata to a DataBase table for each run."], "b": [["<p>POSIX 元数据索引记录路径、大小和修改时间等属性。索引表可用于按大小或修改时间盘点文件。</p>"], ["<p>The POSIX metadata index contains attributes such as path, size, and modification time. The table can be queried to inventory files by size or modification time.</p>"]]}
-  ]
+window.SS_TOPIC_CFG={
+ "anim": "v-sync",
+ "ar": [960/520,480/620],
+ "steps": [
+  {
+   "t": [
+    "源端与目标端",
+    "Sources and destinations"
+   ],
+   "d": [
+    "对象存储和协作平台的数据可迁入 VAST S3，NFS 导出目录可迁入 VAST NFS，自 SyncEngine 3.5 起 VAST S3 也可复制到其他 S3 兼容存储（截至 2026-12-18）。",
+    "Object stores and collaboration platforms can migrate to VAST S3, NFS exports can migrate to VAST NFS, and starting with SyncEngine 3.5, VAST S3 can be copied to other S3-compatible stores (as of 2026-12-18)."
+   ],
+   "b": [
+    [
+     "<p>SyncEngine 用于迁移现有数据，并可在初次迁移后重新同步。S3、Google Cloud Storage、Confluence、Google Drive 和 OneDrive 可迁入 VAST S3，SharePoint 自 SyncEngine 3.5.0 起也可迁入 VAST S3（截至 2026-12-18）。NFS 导出目录可迁入 VAST NFS。自 SyncEngine 3.5 起，VAST S3 bucket 也可复制到 MinIO、IBM COS 等 S3 兼容存储（截至 2026-12-18）。</p>",
+     "<p>SyncEngine 也支持 POSIX 到 POSIX。POSIX 连接器以 worker 本机可访问的路径为端点。</p>"
+    ],
+    [
+     "<p>SyncEngine migrates existing data and can resynchronize it after the initial migration. S3, Google Cloud Storage, Confluence, Google Drive, and OneDrive can migrate to VAST S3, and SyncEngine 3.5.0 adds SharePoint as a source for VAST S3 (as of 2026-12-18). NFS exports can migrate to VAST NFS. Starting with SyncEngine 3.5, a VAST S3 bucket can also be copied to an S3-compatible store such as MinIO or IBM COS (as of 2026-12-18).</p>",
+     "<p>SyncEngine also supports POSIX-to-POSIX transfers. A POSIX connector uses a path accessible on the worker host.</p>"
+    ]
+   ]
+  },
+  {
+   "t": [
+    "控制平面、worker 与连接器",
+    "Control plane, workers, and connectors"
+   ],
+   "d": [
+    "控制平面调度和监控作业，worker 根据连接器配置在源端和目标端之间传输数据。",
+    "The control plane schedules and monitors jobs. Workers transfer data between endpoints configured through connectors."
+   ],
+   "b": [
+    [
+     "<p>连接器定义如何访问存储端点。迁移配置指定源连接器、目标连接器以及两端的路径。每次运行迁移配置会启动一个同步作业。</p>",
+     "<p>控制平面负责调度和协同。部署在多台主机上的 worker 容器执行迁移任务，迁移可通过 worker 标签选择执行任务的 worker。</p>"
+    ],
+    [
+     "<p>A connector defines how to reach a storage endpoint. A migration configuration specifies the source and destination connectors and their paths. Each run starts a synchronization job.</p>",
+     "<p>The control plane coordinates tasks across worker containers on multiple hosts. A migration can select workers using a worker label.</p>"
+    ]
+   ]
+  },
+  {
+   "t": [
+    "并行遍历与分批复制",
+    "Parallel traversal and batched copying"
+   ],
+   "d": [
+    "以 NFS 迁移为例，SyncEngine 遍历源目录树，将发现的文件分批交给 worker 复制。",
+    "In an NFS migration, SyncEngine walks the source directory tree and assigns batches of discovered files to workers."
+   ],
+   "b": [
+    [
+     "<p>目录遍历从指定源路径开始，发现的子目录可并行扫描。发现与复制分成不同任务，worker 领取成批的文件传输任务。</p>",
+     "<p>NFS 连接器经 NFSv3 扫描源导出目录，并使用 rsync 将文件复制到目标导出目录。自 SyncEngine 3.5.0 起，NFS 迁移须挂接索引连接器，用专用 Postgres 数据库中的 sync catalog 跟踪迁移条目，原先的 Index Path 设置已弃用（截至 2026-12-18）。</p>"
+    ],
+    [
+     "<p>Traversal starts at the source path and discovered subdirectories can be scanned in parallel. Discovery and copying are separate tasks, with workers picking up batches of files to transfer.</p>",
+     "<p>The NFS connector scans the source export over NFSv3 and uses rsync to copy files to the destination export. Starting with SyncEngine 3.5.0, an NFS migration requires an attached index connector and a sync catalog in a dedicated Postgres database to track migrated items. The earlier Index Path setting is deprecated (as of 2026-12-18).</p>"
+    ]
+   ]
+  },
+  {
+   "t": [
+    "手动、定期和事件驱动同步",
+    "Manual, scheduled, and event-driven synchronization"
+   ],
+   "d": [
+    "迁移可手动启动或按间隔重新同步。AWS S3 源也可使用 SQS 通知进行增量同步。",
+    "Run a migration on demand or at intervals. An AWS S3 source can also use SQS notifications for incremental synchronization."
+   ],
+   "b": [
+    [
+     "<p>配置源 bucket 向 AWS SQS 发送通知后，SyncEngine 可根据通知同步变化的对象。全量重同步可补齐因通知缺失而漏掉的变更。</p>",
+     "<p>自 SyncEngine 3.5.0 起，S3、GCS、NFS 和 POSIX 源的迁移可配置跳过目标端已有条目（截至 2026-12-18）。镜像删除默认关闭，启用后源端删除可传播到目标端。</p>"
+    ],
+    [
+     "<p>When the source bucket publishes notifications to AWS SQS, SyncEngine can use them to synchronize changed objects. A full resynchronization can reconcile changes missed by the notification queue.</p>",
+     "<p>Starting with SyncEngine 3.5.0, migrations from S3, GCS, NFS, and POSIX sources can be configured to skip items already present at the destination (as of 2026-12-18). Mirror deletions are off by default. Enabling them lets source deletions propagate to the destination.</p>"
+    ]
+   ]
+  },
+  {
+   "t": [
+    "文档格式与 S3 ACL",
+    "Document formats and S3 ACLs"
+   ],
+   "d": [
+    "Confluence 可将内容转成 Markdown，源权限会映射为目标对象的 S3 ACL。",
+    "Confluence content can be converted to Markdown, and source permissions are mapped to destination S3 ACLs."
+   ],
+   "b": [
+    [
+     "<p>迁移目标是 VAST S3。Confluence 连接器默认保留 PDF 和 Markdown 的原格式，其余支持转换的内容可转为 Markdown。OneDrive 保留所迁移内容的原格式。</p>",
+     "<p>迁移时可按配置排除指定用户、组或域。OneDrive 的权限转换只映射 <code>read</code> 和 <code>owner</code> 角色。</p>"
+    ],
+    [
+     "<p>The destination is VAST S3. The Confluence connector keeps PDF and Markdown in their original format by default and can convert other supported content to Markdown. OneDrive keeps migrated content in its original format.</p>",
+     "<p>The migration can exclude specified users, groups, or domains. OneDrive permission conversion maps the <code>read</code> and <code>owner</code> roles.</p>"
+    ]
+   ]
+  },
+  {
+   "t": [
+    "将 POSIX 元数据写入 DataBase",
+    "Indexing POSIX metadata in DataBase"
+   ],
+   "d": [
+    "索引作业扫描 worker 上的 POSIX 路径，每次运行将文件和目录的元数据写入一张 DataBase 表。",
+    "An indexing job scans a POSIX path on a worker and writes file and directory metadata to a DataBase table for each run."
+   ],
+   "b": [
+    [
+     "<p>POSIX 元数据索引记录路径、大小和修改时间等属性。索引表可用于按大小或修改时间盘点文件。</p>"
+    ],
+    [
+     "<p>The POSIX metadata index contains attributes such as path, size, and modification time. The table can be queried to inventory files by size or modification time.</p>"
+    ]
+   ]
+  }
+ ]
 };
 </script>
 <script>
