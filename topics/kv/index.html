@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="../../assets/brand/brand.css?v=bf9d99d8">
 <link rel="stylesheet" href="../../assets/anim/kv.css?v=7b455fdd">
 <script>window.SS_ROOT='../../';</script>
-<link rel="stylesheet" href="../../assets/topic.css?v=7e91aceb">
+<link rel="stylesheet" href="../../assets/topic.css?v=702605a0">
 </head>
 <body>
 <script src="../../assets/symbols.js?v=01f317a9"></script>
@@ -52,8 +52,9 @@
 
   <section class="source-section" aria-labelledby="sources-title">
     <div class="src"><h2 id="sources-title" data-en="Sources">出处</h2><ul>
-      <li data-en="&lt;a href=&quot;https://docs.vllm.ai/en/latest/features/automatic_prefix_caching/&quot;&gt;vLLM: Automatic Prefix Caching&lt;/a&gt;"><a href="https://docs.vllm.ai/en/latest/features/automatic_prefix_caching/">vLLM：自动前缀缓存</a></li>
-      <li data-en="&lt;a href=&quot;https://docs.lmcache.ai/&quot;&gt;LMCache: KV Cache Offloading and Reuse&lt;/a&gt;"><a href="https://docs.lmcache.ai/">LMCache：KV 缓存卸载与复用</a></li>
+      <li data-en="vLLM documentation: Automatic Prefix Caching, PagedAttention.">vLLM 官方文档：Automatic Prefix Caching、PagedAttention。</li>
+      <li data-en="LMCache documentation.">LMCache 官方文档。</li>
+      <li data-en="NVIDIA Dynamo documentation.">NVIDIA Dynamo 官方文档。</li>
       <li data-en="&lt;a href=&quot;https://huggingface.co/docs/transformers/cache_explanation&quot;&gt;Hugging Face Transformers: KV Cache and Autoregressive Generation&lt;/a&gt;"><a href="https://huggingface.co/docs/transformers/cache_explanation">Hugging Face Transformers：按层缓存键值与自回归生成</a></li>
       <li data-en="&lt;a href=&quot;https://arxiv.org/html/1706.03762#S4&quot;&gt;Original Transformer Paper: Full-Attention Complexity&lt;/a&gt;"><a href="https://arxiv.org/html/1706.03762#S4">Transformer 原论文：全注意力复杂度</a></li>
       <li data-en="&lt;a href=&quot;https://docs.vllm.ai/en/latest/design/prefix_caching/#operations&quot;&gt;vLLM: Prefix Cache Allocation, Freeing, and Eviction&lt;/a&gt;"><a href="https://docs.vllm.ai/en/latest/design/prefix_caching/#operations">vLLM：前缀缓存的分配、释放与淘汰</a></li>
@@ -82,12 +83,12 @@
   <span>© 2026 Lin Shan</span>
 </div></footer>
 
-<script src="../../data/lines.js?v=ea549bad"></script>
-<script src="../../data/stations.js?v=9db22ed9"></script>
+<script src="../../data/lines.js?v=de4a1b07"></script>
+<script src="../../data/stations.js?v=c5520761"></script>
 <script src="../../data/maps.js?v=3919b7c0"></script>
 <script src="../../data/talks.js?v=de2cda57"></script>
 <script src="../../data/vendors.js?v=ed1fff55"></script>
-<script src="../../assets/core.js?v=c6bd7787"></script>
+<script src="../../assets/core.js?v=a6b1d597"></script>
 <script src="../../assets/anim/kv.js?v=92da0baf"></script>
 <script>
 window.SS_TOPIC_CFG={
@@ -96,12 +97,12 @@ window.SS_TOPIC_CFG={
  "steps": [
   {
    "t": [
-    "从「我想」到「喝茶」",
-    "From a Prompt to Two Generated Tokens"
+    "推理的预填充与解码阶段",
+    "Prefill and Decode in Inference"
    ],
    "d": [
-    "提示词是「我想」。模型生成「喝」以后，怎样接着生成「茶」？",
-    "The prompt is 我想 (“I want”). After generating 喝 (“to drink”), how does the model produce 茶 (“tea”)?"
+    "模型在预填充时处理提示词并采样首个 token，随后逐 token 解码。",
+    "Prefill processes the prompt and samples the first token. Decode then generates one token at a time."
    ],
    "s": [
     "预填充与解码",
@@ -109,13 +110,11 @@ window.SS_TOPIC_CFG={
    ],
    "b": [
     [
-     "<p>预填充时，模型并行处理「我、想」，在每层保存这两个位置的 K 和 V。提示词最后一个位置的输出经过输出层，得到词表分数，示例选出「喝」。此时「喝」刚生成，缓存里只有「我、想」。</p>",
-     "<p>下一轮解码把「喝」送回模型。每一层都为这个新位置计算 Q、K、V，把它的 K/V 追加到本层缓存。Q(喝) 用「我、想、喝」的 K 算权重，再对相应的 V 加权求和。经后续模型计算和采样，示例得到「茶」。历史 K/V 一直留在缓存里。图中每个字代表一个示意 token，输出是预设例子。<a class=\"gen-source\" href=\"https://huggingface.co/docs/transformers/main/cache_explanation\">Hugging Face：缓存更新与生成循环</a></p>",
-     "<p>首 token 时延（TTFT）包括请求排队、提示词处理，以及首个 token 的采样与返回。</p>"
+     "<p>常规自回归推理先做预填充（Prefill），并行处理提示词 token、建立各层的 KV Cache，并用最后位置的 logits（词表分数）采样首个输出 token。后续解码（Decode）每轮处理上一轮选出的 token，再预测下一个 token。</p>",
+     "<p>首 token 时延（TTFT）包含请求排队、提示词处理以及首 token 的采样与返回。</p>"
     ],
     [
-     "<p>Prefill processes 我 and 想 together. Each layer stores the K and V for those positions. The output head turns the last prompt position’s representation into vocabulary scores. Here, the selected token is 喝. At this point only 我 and 想 have cache entries.</p>",
-     "<p>The next decode step feeds 喝 back into the model. Each layer computes Q, K and V for this position and appends its K and V to that layer’s cache. Q(喝) scores the keys for 我, 想 and 喝, then mixes their values using those weights. After subsequent model computations and sampling, the example returns 茶. The past K/V remain cached. Each character represents an illustrative token and the outputs are preset. <a class=\"gen-source\" href=\"https://huggingface.co/docs/transformers/main/cache_explanation\">Hugging Face: Cache Updates and the Generation Loop</a></p>",
+     "<p>In standard autoregressive inference, prefill processes the prompt tokens in parallel, fills the KV cache at each layer, and uses the final position’s logits (vocabulary scores) to sample the first output token. Each subsequent decode iteration processes the previously selected token and predicts the next one.</p>",
      "<p>Time to first token (TTFT) includes queuing, prompt processing, and sampling and returning the first token.</p>"
     ]
    ]
@@ -160,13 +159,11 @@ window.SS_TOPIC_CFG={
    "b": [
     [
      "<p>解码以此前选出的 token 为当前输入。当前查询使用可见位置的 K、V 计算注意力。每层读出历史 K、V，并把当前输入 token 的 K、V 追加进缓存。</p>",
-     "<p>小图累计的是需要做 K/V 投影的 token 位置数。以八个历史 token 为例，下一轮解码只为当前输入做一次 K/V 投影；假设每轮都从头计算，这一轮就要为九个位置做投影。全注意力仍要读取可见位置的 K/V，显存带宽会影响解码速度。</p>",
-     "<p>以「我、想、喝」各代表一个示意 token。「我、想」已缓存，「喝」是当前输入。在这一层计算 Q(喝)、K(喝)、V(喝)，只追加后两项。Q(喝) 用可见位置的键求权重，再对对应的值加权求和。</p>"
+     "<p>缓存省去历史位置的重复计算。全注意力需要在每轮读取可见位置的缓存，显存带宽会影响解码速度。</p>"
     ],
     [
-     "<p>Let 我, 想 and 喝 each denote one illustrative token. The cache already holds entries for 我 and 想. This layer computes Q, K and V for the current input 喝 and appends its K and V. Its query scores visible keys and combines the corresponding values with those weights.</p>",
      "<p>Decode takes the previously selected token as its current input. The current query attends using keys and values from visible positions. Each layer reads the historical K and V and appends K and V for the current input token.</p>",
-     "<p>The bars count token positions that need K/V projection across decode iterations. With eight past tokens, the next iteration projects K/V for just the current input. Recomputing the full sequence would project nine positions in that iteration. Full attention still reads visible K/V, so GPU memory bandwidth can affect decode speed.</p>"
+     "<p>Caching avoids recomputing earlier positions. Full attention reads the cache for visible positions at each iteration, so GPU memory bandwidth can affect decode speed.</p>"
     ]
    ]
   },
@@ -176,8 +173,8 @@ window.SS_TOPIC_CFG={
     "Cache Reuse for Matching Prefixes"
    ],
    "d": [
-    "服务启用前缀缓存后，新请求可以复用仍在缓存中的匹配前缀，减少预填充工作。",
-    "With prefix caching enabled, a new request can reuse a matching cached prefix and reduce prefill work."
+    "新请求和旧请求的开头相同时，直接用存好的 KV Cache，跳过这一段预填充，缩短首 token 时延。",
+    "When a new request starts the same way as an earlier one, the stored KV cache is used directly and that part of prefill is skipped, so the first token arrives sooner."
    ],
    "s": [
     "前缀复用",
@@ -185,10 +182,12 @@ window.SS_TOPIC_CFG={
    ],
    "b": [
     [
-     "<p>同一模型的多条请求可能共享一段系统提示词。以 vLLM 为例，可复用的前缀块命中后，服务复用对应的 K/V，只计算尚未覆盖的部分。这个收益发生在预填充阶段，随后生成的每个 token 仍需解码。<a class=\"gen-source\" href=\"https://docs.vllm.ai/en/latest/features/automatic_prefix_caching/\">vLLM：自动前缀缓存</a></p>"
+     "<p>很多请求的开头是一样的：同一段系统提示词、同一份 FAQ 前缀、多轮对话里前面几轮的历史。推理服务把提示词开头算一个哈希去查 KV Cache 索引：命中，就加载已有的 KV，只为后面新增的部分做预填充；没命中，就完整预填充，并把新算出的 KV 存起来供下次用。</p>",
+     "<p>命中率越高，省下的 GPU 计算越多，首 token 时延通常越短，同一批 GPU 能服务更多用户。这也是推理框架做「前缀缓存」的原因。</p>"
     ],
     [
-     "<p>Requests to the same model may share a system prompt. In vLLM, a hit on reusable prefix blocks lets the engine reuse their K/V and compute the remaining uncached positions. This saves prefill work. Each subsequently generated token still requires decoding. <a class=\"gen-source\" href=\"https://docs.vllm.ai/en/latest/features/automatic_prefix_caching/\">vLLM: Automatic Prefix Caching</a></p>"
+     "<p>Many requests start the same way: the same system prompt, the same FAQ prefix, the earlier turns of a multi-turn conversation. The inference service hashes the start of the prompt and looks it up in a KV cache index. On a hit, it loads the existing KV and runs prefill only for the new part; on a miss, it runs the full prefill and stores the newly computed KV for next time.</p>",
+     "<p>The higher the hit rate, the more GPU computation is saved, the shorter the time to first token, and the more users the same GPUs can serve. That is why inference frameworks implement prefix caching.</p>"
     ]
    ]
   },
@@ -231,11 +230,11 @@ window.SS_TOPIC_CFG={
    ],
    "b": [
     [
-     "<p>模型权重与 KV Cache 共用有限的 GPU 显存。图示采用类似 vLLM 的前缀缓存策略：请求结束后保留前缀，活跃请求仍在引用的块继续占用显存。需要空间时，在引用计数为零的块中优先回收最近最少使用的块。前缀被回收后再次请求，且没有其他可复用副本时，才重新预填充。<a class=\"gen-source\" href=\"https://docs.vllm.ai/en/latest/design/prefix_caching/#operations\">vLLM：缓存块淘汰</a></p>",
+     "<p>模型权重与 KV Cache 共用有限的 GPU 显存。图示采用类似 vLLM 的前缀缓存策略：请求结束后保留前缀，活跃请求仍在引用的块继续占用显存。需要空间时，在引用计数为零的块中优先回收最近最少使用的块。前缀被回收后再次请求，且没有其他可复用副本时，才重新预填充。</p>",
      "<p>放不下的 KV Cache 可以下放到主机内存、本地盘或共享存储，用读取代替重算，详见「KV Cache 卸载与回读」。</p>"
     ],
     [
-     "<p>Model weights and the KV cache share limited GPU memory. The diagram follows a prefix-cache policy like vLLM’s: completed requests can leave reusable prefixes behind, and blocks still referenced by active requests stay resident. When space is needed, the least recently used blocks with zero references are reclaimed first. A later request repeats prefill for an evicted prefix when no reusable copy remains. <a class=\"gen-source\" href=\"https://docs.vllm.ai/en/latest/design/prefix_caching/#operations\">vLLM: Block Eviction</a></p>",
+     "<p>Model weights and the KV cache share limited GPU memory. The diagram follows a prefix-cache policy like vLLM’s: completed requests can leave reusable prefixes behind, and blocks still referenced by active requests stay resident. When space is needed, the least recently used blocks with zero references are reclaimed first. A later request repeats prefill for an evicted prefix when no reusable copy remains.</p>",
      "<p>KV cache that does not fit can move down to host memory, local drives or shared storage and be read back instead of recomputed; see KV Cache Offload and Retrieval.</p>"
     ]
    ]

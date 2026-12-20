@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="../../assets/brand/brand.css?v=bf9d99d8">
 <link rel="stylesheet" href="../../assets/anim/b-mdtest.css?v=6af58960">
 <script>window.SS_ROOT='../../';</script>
-<link rel="stylesheet" href="../../assets/topic.css?v=7e91aceb">
+<link rel="stylesheet" href="../../assets/topic.css?v=702605a0">
 </head>
 <body class="topic-b-mdtest">
 <script src="../../assets/symbols.js?v=01f317a9"></script>
@@ -52,8 +52,9 @@
 
   <section class="source-section" aria-labelledby="sources-title">
     <div class="src"><h2 id="sources-title" data-en="Sources">出处</h2><ul>
-      <li data-en="&lt;a href=&quot;https://github.com/hpc/ior/releases/tag/4.0.0&quot;&gt;IOR 4.0.0 Release&lt;/a&gt;"><a href="https://github.com/hpc/ior/releases/tag/4.0.0">IOR 4.0.0 官方发布</a></li>
-      <li data-en="&lt;a href=&quot;https://raw.githubusercontent.com/hpc/ior/4.0.0/src/mdtest.c&quot;&gt;mdtest 4.0.0 Implementation and Options&lt;/a&gt;"><a href="https://raw.githubusercontent.com/hpc/ior/4.0.0/src/mdtest.c">mdtest 4.0.0 实现与参数说明</a></li>
+      <li data-en="&lt;a href=&quot;https://github.com/hpc/ior/releases/tag/4.1.0&quot;&gt;IOR 4.1.0 Release&lt;/a&gt;"><a href="https://github.com/hpc/ior/releases/tag/4.1.0">IOR 4.1.0 官方发布</a></li>
+      <li data-en="&lt;a href=&quot;https://raw.githubusercontent.com/hpc/ior/4.1.0/src/mdtest.c&quot;&gt;mdtest 4.1.0 Implementation and Options&lt;/a&gt;"><a href="https://raw.githubusercontent.com/hpc/ior/4.1.0/src/mdtest.c">mdtest 4.1.0 实现与参数说明</a></li>
+      <li data-en="&lt;a href=&quot;https://github.com/hpc/ior/pull/564&quot;&gt;mdtest JSON Summary Output (PR #564)&lt;/a&gt;"><a href="https://github.com/hpc/ior/pull/564">mdtest JSON 汇总输出（PR #564）</a></li>
       <li data-en="&lt;a href=&quot;https://man7.org/linux/man-pages/man3/readdir.3.html&quot;&gt;Linux man-pages: Directory Enumeration&lt;/a&gt;"><a href="https://man7.org/linux/man-pages/man3/readdir.3.html">Linux man-pages：目录枚举</a></li>
     </ul></div>
   </section>
@@ -80,12 +81,12 @@
   <span>© 2026 Lin Shan</span>
 </div></footer>
 
-<script src="../../data/lines.js?v=ea549bad"></script>
-<script src="../../data/stations.js?v=9db22ed9"></script>
+<script src="../../data/lines.js?v=de4a1b07"></script>
+<script src="../../data/stations.js?v=c5520761"></script>
 <script src="../../data/maps.js?v=3919b7c0"></script>
 <script src="../../data/talks.js?v=de2cda57"></script>
 <script src="../../data/vendors.js?v=ed1fff55"></script>
-<script src="../../assets/core.js?v=c6bd7787"></script>
+<script src="../../assets/core.js?v=a6b1d597"></script>
 <script src="../../assets/anim/b-mdtest.js?v=6e0719f8"></script>
 <script>
 window.SS_TOPIC_CFG={
@@ -107,11 +108,11 @@ window.SS_TOPIC_CFG={
    "b": [
     [
      "<p>元数据是文件系统记录的名称、类型、大小等信息。创建和删除改变目录项，属性查询（<code>stat</code>）按名称读取属性。mdtest 将这些操作分阶段运行。</p>",
-     "<p>截至 2026-11-23，mdtest 随 IOR 发布的最新正式版为 4.0.0，发布于 2024-01-12。</p>"
+     "<p>截至 2026-12-20，mdtest 随 IOR 发布的最新正式版为 4.1.0（2026-12-16 发布）。</p>"
     ],
     [
      "<p>Metadata includes information the file system records about entries, such as names, types, and sizes. Create and remove change directory entries. A metadata lookup (<code>stat</code>) reads attributes for a named entry. mdtest runs these operations in separate phases.</p>",
-     "<p>As of 2026-11-23, the latest stable IOR release that bundles mdtest is 4.0.0, released on 2024-01-12.</p>"
+     "<p>As of 2026-12-20, the latest stable IOR release that bundles mdtest is 4.1.0, released on 2026-12-16.</p>"
     ]
    ]
   },
@@ -165,10 +166,12 @@ window.SS_TOPIC_CFG={
    "b": [
     [
      "<p>阶段速率描述测试配置下完成操作的速度。多次迭代的汇总用于观察波动，<code>-P</code> 可同时显示速率和时间。<code>-F</code> 只测文件，<code>-D</code> 只测目录。</p>",
+     "<p>从 IOR 4.1.0 起，mdtest 可用 <code>--summaryFormat=JSON</code> 输出 JSON 格式的汇总结果，默认仍为文本。</p>",
      "<p><code>-w</code> 和 <code>-e</code> 分别控制每文件写入和读取的字节数。引入文件内容传输时，涉及数据 I/O 的阶段也会反映数据路径开销。</p>"
     ],
     [
      "<p>Phase rates describe how fast a configuration completes operations. Summaries across repeated iterations reveal variability, and <code>-P</code> reports both rates and timings. <code>-F</code> selects files only and <code>-D</code> selects directories only.</p>",
+     "<p>Starting with IOR 4.1.0, mdtest can output summaries in JSON with <code>--summaryFormat=JSON</code>, while text remains the default.</p>",
      "<p>The <code>-w</code> and <code>-e</code> options set bytes written and read per file. With content transfer enabled, phases that include data I/O also reflect data path costs.</p>"
     ]
    ]

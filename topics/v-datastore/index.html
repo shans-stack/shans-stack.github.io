@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="../../assets/brand/brand.css?v=bf9d99d8">
 <link rel="stylesheet" href="../../assets/anim/v-datastore.css?v=e33e3f1c">
 <script>window.SS_ROOT='../../';</script>
-<link rel="stylesheet" href="../../assets/topic.css?v=7e91aceb">
+<link rel="stylesheet" href="../../assets/topic.css?v=702605a0">
 </head>
 <body class="topic-v-datastore">
 <script src="../../assets/symbols.js?v=01f317a9"></script>
@@ -55,6 +55,7 @@
       <li data-en="&lt;a href=&quot;https://www.vastdata.com/platform/datastore&quot;&gt;VAST DataStore Product Page&lt;/a&gt;"><a href="https://www.vastdata.com/platform/datastore">VAST DataStore 产品页</a></li>
       <li data-en="&lt;a href=&quot;https://docs.vastdata.com/docs-5-5/docs/overview-tg&quot;&gt;Views and View Policies&lt;/a&gt;"><a href="https://docs.vastdata.com/docs-5-5/docs/overview-tg">视图与视图策略</a></li>
       <li data-en="&lt;a href=&quot;https://docs.vastdata.com/develop/docs/dev-datastore-guides-multiprotocol&quot;&gt;Multiprotocol Access&lt;/a&gt;"><a href="https://docs.vastdata.com/develop/docs/dev-datastore-guides-multiprotocol">多协议访问</a></li>
+      <li data-en="&lt;a href=&quot;https://docs.vastdata.com/docs-5-5/docs/object-versioning&quot;&gt;Object Versioning&lt;/a&gt;"><a href="https://docs.vastdata.com/docs-5-5/docs/object-versioning">S3 对象版本控制</a></li>
       <li data-en="&lt;a href=&quot;https://docs.vastdata.com/kb/docs/block-storage-on-vast&quot;&gt;Block Storage on VAST&lt;/a&gt;"><a href="https://docs.vastdata.com/kb/docs/block-storage-on-vast">VAST 块存储</a></li>
       <li data-en="&lt;a href=&quot;https://docs.vastdata.com/develop/docs/dev-datastore-concepts-index&quot;&gt;DataStore Developer Guide: Writes and Snapshots&lt;/a&gt;"><a href="https://docs.vastdata.com/develop/docs/dev-datastore-concepts-index">DataStore 开发者指南：写入与快照</a></li>
       <li data-en="Animations are schematic and do not show measured figures.">动画为示意，不代表实测数字。</li>
@@ -83,12 +84,12 @@
   <span>© 2026 Lin Shan</span>
 </div></footer>
 
-<script src="../../data/lines.js?v=ea549bad"></script>
-<script src="../../data/stations.js?v=9db22ed9"></script>
+<script src="../../data/lines.js?v=de4a1b07"></script>
+<script src="../../data/stations.js?v=c5520761"></script>
 <script src="../../data/maps.js?v=3919b7c0"></script>
 <script src="../../data/talks.js?v=de2cda57"></script>
 <script src="../../data/vendors.js?v=ed1fff55"></script>
-<script src="../../assets/core.js?v=c6bd7787"></script>
+<script src="../../assets/core.js?v=a6b1d597"></script>
 <script src="../../assets/anim/v-datastore.js?v=1b927af5"></script>
 <script>
 window.SS_TOPIC_CFG={
@@ -147,11 +148,11 @@ window.SS_TOPIC_CFG={
    "b": [
     [
      "<p>S3 对象键是对象在存储桶内的名称。假设 NFS 客户端在挂载目录下写入 <code>reports/run.csv</code>，S3 客户端可在对应存储桶中用该对象键读取同一份内容。两条访问路径指向同一个存储元素，无需另行同步。</p>",
-     "<p>具体读写行为仍取决于协议和视图设置。例如，启用 S3 版本控制的对象可通过 NFS 读取，更新则使用 S3。</p>"
+     "<p>具体读写行为仍取决于协议和视图设置。例如，开启 S3 版本控制的存储桶只能用 S3 访问，不能同时开 NFS 或 SMB。</p>"
     ],
     [
      "<p>An S3 object key names an object within a bucket. If an NFS client writes <code>reports/run.csv</code> under its mount, an S3 client can read the same content using that key in the corresponding bucket. Both access paths reach one storage element, so there is no separate synchronization step.</p>",
-     "<p>Read and write behavior still depends on the protocol and view settings. For example, NFS can read versioned S3 objects, while updates to them use S3.</p>"
+     "<p>Read and write behavior still depends on the protocol and view settings. For example, a bucket with S3 versioning enabled is S3-only and cannot also be exposed over NFS or SMB.</p>"
     ]
    ]
   },

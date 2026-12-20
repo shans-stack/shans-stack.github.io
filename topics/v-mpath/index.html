@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="../../assets/brand/brand.css?v=bf9d99d8">
 <link rel="stylesheet" href="../../assets/anim/v-mpath.css?v=ce1eb02a">
 <script>window.SS_ROOT='../../';</script>
-<link rel="stylesheet" href="../../assets/topic.css?v=7e91aceb">
+<link rel="stylesheet" href="../../assets/topic.css?v=702605a0">
 </head>
 <body>
 <script src="../../assets/symbols.js?v=01f317a9"></script>
@@ -58,7 +58,7 @@
       <li data-en="&lt;a href=&quot;https://docs.vastdata.com/docs/how-to-guide-for-benchmarking-vast-data&quot;&gt;VAST Documentation: Benchmarking Guide&lt;/a&gt;"><a href="https://docs.vastdata.com/docs/how-to-guide-for-benchmarking-vast-data">VAST 文档：基准测试指南</a></li>
       <li data-en="&lt;a href=&quot;https://docs.vastdata.com/docs/best-practice-on-load-balancing-cnodes&quot;&gt;VAST Documentation: Load Balancing CNodes&lt;/a&gt;"><a href="https://docs.vastdata.com/docs/best-practice-on-load-balancing-cnodes">VAST 文档：CNode 负载均衡</a></li>
       <li data-en="&lt;a href=&quot;https://docs.vastdata.com/docs/7-vast-client-nfs-multipathing&quot;&gt;VAST Documentation: Enhanced NFS Client Multipathing&lt;/a&gt;"><a href="https://docs.vastdata.com/docs/7-vast-client-nfs-multipathing">VAST 文档：增强 NFS 客户端多路径</a></li>
-      <li data-en="&lt;a href=&quot;https://vastnfs.vastdata.com/docs/4.0/usage/mount-params.html&quot;&gt;VAST NFS Package: Mount Parameters&lt;/a&gt;"><a href="https://vastnfs.vastdata.com/docs/4.0/usage/mount-params.html">VAST NFS 软件包：挂载参数</a></li>
+      <li data-en="&lt;a href=&quot;https://vastnfs.vastdata.com/docs/4.5/usage/mount-params.html&quot;&gt;VAST NFS 4.5 Package: Mount Parameters&lt;/a&gt;"><a href="https://vastnfs.vastdata.com/docs/4.5/usage/mount-params.html">VAST NFS 4.5 软件包：挂载参数</a></li>
       <li data-en="&lt;a href=&quot;https://docs.vastdata.com/docs/quickstart-multipathing-nfs-client-download-and-install&quot;&gt;VAST Documentation: Installing the Multipath Client&lt;/a&gt;"><a href="https://docs.vastdata.com/docs/quickstart-multipathing-nfs-client-download-and-install">VAST 文档：多路径客户端安装</a></li>
       <li data-en="Animations are schematic and show no measured figures.">动画为示意，不代表实测数字。</li>
     </ul></div>
@@ -86,157 +86,157 @@
   <span>© 2026 Lin Shan</span>
 </div></footer>
 
-<script src="../../data/lines.js?v=ea549bad"></script>
-<script src="../../data/stations.js?v=9db22ed9"></script>
+<script src="../../data/lines.js?v=de4a1b07"></script>
+<script src="../../data/stations.js?v=c5520761"></script>
 <script src="../../data/maps.js?v=3919b7c0"></script>
 <script src="../../data/talks.js?v=de2cda57"></script>
 <script src="../../data/vendors.js?v=ed1fff55"></script>
-<script src="../../assets/core.js?v=c6bd7787"></script>
+<script src="../../assets/core.js?v=a6b1d597"></script>
 <script src="../../assets/anim/v-mpath.js?v=6d48dced"></script>
 <script>
 window.SS_TOPIC_CFG={
-  "anim": "v-mpath",
-  "ar": [720/360,360/420],
-  "steps": [
-    {
-      "t": [
-        "默认挂载使用一条 TCP 连接",
-        "A Default Mount Uses One TCP Connection"
-      ],
-      "d": [
-        "应用通过挂载目录访问 NFS。常见的单地址 TCP 挂载使用一条连接传输多个请求。",
-        "Applications access NFS through a mount directory. A typical single-address TCP mount carries multiple requests over one connection."
-      ],
-      "b": [
-        [
-          "<p>NFS（网络文件系统）把服务端导出的目录接入客户端的目录树。Linux NFS 客户端将文件操作转换成远程过程调用（RPC）。一条 TCP 连接上可以有多个尚未完成的 RPC。</p>",
-          "<p>带宽时延积是填满链路所需的在途数据量，等于链路带宽乘以往返时延。TCP 窗口或 NFS 请求并发不足时，单条连接可能无法用满链路。</p>"
-        ],
-        [
-          "<p>NFS, the Network File System, attaches an exported server directory to the client’s directory tree. The Linux NFS client turns file operations into remote procedure calls (RPCs). Multiple RPCs can be outstanding on one TCP connection.</p>",
-          "<p>The bandwidth-delay product is the volume of data in flight needed to fill the link, equal to bandwidth times round-trip time. A single connection may underuse the link if its TCP window or NFS request concurrency is too small.</p>"
-        ]
-      ]
-    },
-    {
-      "t": [
-        "nconnect 在同一地址上建立并行连接",
-        "nconnect Opens Parallel Connections to One Address"
-      ],
-      "d": [
-        "Linux 挂载选项 nconnect 可增加到同一服务端 IP 的 TCP 连接数。应用继续使用同一挂载目录。",
-        "The Linux mount option nconnect opens more TCP connections to the same server IP. Applications continue to use the same mount directory."
-      ],
-      "b": [
-        [
-          "<p>例如 <code>nconnect=4</code> 为同一地址建立四条 TCP 连接，客户端可将不同 RPC 分配到不同连接。Linux <code>nfs(5)</code> 手册给出的原生上限是每个服务端 IP 16 条。收益取决于请求并发度以及客户端、网络和服务端的瓶颈。</p>"
-        ],
-        [
-          "<p>For example, <code>nconnect=4</code> establishes four TCP connections to the same address so the client can dispatch RPCs over different connections. The Linux <code>nfs(5)</code> manual gives a native limit of 16 connections per server IP. Gains depend on request concurrency and bottlenecks in the client, network and server.</p>"
-        ]
-      ]
-    },
-    {
-      "t": [
-        "VIP 决定连接进入哪台 CNode",
-        "The VIP Determines Which CNode Receives the Connection"
-      ],
-      "d": [
-        "同一个 VIP 上的连接进入当前承载它的 CNode。一台 CNode 可以承载多个 VIP。",
-        "Connections to one VIP reach the CNode currently hosting it. A CNode can host multiple VIPs."
-      ],
-      "b": [
-        [
-          "<p>VIP（虚拟 IP）是客户端访问集群的服务地址。VAST 将 VIP 池中的地址分配到 CNode 的网卡。CNode 接收协议请求并执行存储逻辑。</p>",
-          "<p>常规单地址挂载可通过 DNS 选中一个 VIP。不同客户端可以选中不同 VIP，但一个使用单个 VIP 的挂载仍将全部连接发往同一台 CNode。</p>"
-        ],
-        [
-          "<p>A VIP, or virtual IP, is a service address clients use to reach the cluster. VAST assigns addresses from a VIP pool to CNode network interfaces. CNodes receive protocol requests and execute storage logic.</p>",
-          "<p>A regular single-address mount can select one VIP through DNS. Different clients can select different VIPs, while a mount using one VIP still sends all its connections to the same CNode.</p>"
-        ]
-      ]
-    },
-    {
-      "t": [
-        "remoteports 将连接分配到多个 VIP",
-        "remoteports Distributes Connections Across VIPs"
-      ],
-      "d": [
-        "增强客户端可让同一挂载点使用多个 VIP。VIP 由不同 CNode 承载时，I/O 可跨节点分布。",
-        "The enhanced client can use several VIPs for one mount. I/O can span CNodes when different nodes host those VIPs."
-      ],
-      "b": [
-        [
-          "<p><code>remoteports</code> 指定可用的服务端 VIP。使用 <code>remoteports=dns</code> 时，增强客户端查询挂载主机名以取得地址列表。在支持 <code>pconnect</code> 的客户端上，<code>nconnect=4,pconnect=2</code> 示例把四条连接分成两组，每组两条通向同一个 VIP。</p>",
-          "<p>示意中，两台 CNode 在同一时段内并行处理请求。实际送达量取决于可发出的并发请求、网卡、网络和 CNode 可提供的资源。</p>"
-        ],
-        [
-          "<p><code>remoteports</code> identifies eligible server VIPs. With <code>remoteports=dns</code>, the enhanced client resolves the mount hostname to obtain the address list. On a client that supports <code>pconnect</code>, the example <code>nconnect=4,pconnect=2</code> divides the four connections into two groups, each with two connections to one VIP.</p>",
-          "<p>In the schematic, two CNodes handle requests in parallel over the same interval. Actual delivery depends on request concurrency and the available NIC, network and CNode resources.</p>"
-        ]
-      ]
-    },
-    {
-      "t": [
-        "localports 将流量分配到多块客户端网卡",
-        "localports Distributes Traffic Across Client NICs"
-      ],
-      "d": [
-        "NFSv3 增强客户端可指定多个本地源 IP，使不同连接使用不同网卡。",
-        "With NFSv3, the enhanced client can use multiple local source IPs so different connections use different NICs."
-      ],
-      "b": [
-        [
-          "<p><code>localports</code> 指定客户端源地址。多块网卡和多台 CNode 可以同时参与，具体路径取决于源地址、路由和 VIP 的实际分布。</p>",
-          "<p>在 GPUDirect Storage（GDS）的 RDMA 路径中，VAST 白皮书描述了 NUMA 感知的网卡选择。NUMA 指 CPU 访问不同内存或 I/O 设备的路径成本不同。驱动可选择与目标 GPU 在同一个 NUMA 节点上的 RDMA 网卡，避免数据经过跨 CPU 互连。</p>"
-        ],
-        [
-          "<p><code>localports</code> specifies client source addresses. Multiple NICs and CNodes can participate in parallel, with actual paths depending on source addresses, routing and VIP placement.</p>",
-          "<p>For the GPUDirect Storage (GDS) RDMA path, VAST’s white paper describes NUMA-aware NIC selection. NUMA means the cost of reaching memory or I/O devices depends on their proximity to a CPU. The driver can select an RDMA NIC on the same NUMA node as the target GPU, avoiding the inter-socket link.</p>"
-        ]
-      ]
-    },
-    {
-      "t": [
-        "NFSv3 与 NFSv4 按不同粒度分流",
-        "NFSv3 and NFSv4 Distribute I/O at Different Granularities"
-      ],
-      "d": [
-        "NFSv3 可将一个文件的 I/O 分到多个 VIP。文档中的 NFSv4 多路径按文件选定 VIP。",
-        "NFSv3 can spread I/O for one file across VIPs. The documented NFSv4 multipath mode assigns each file to one VIP."
-      ],
-      "b": [
-        [
-          "<p>NFSv3 的 <code>spread_reads</code> 和 <code>spread_writes</code> 可将同一文件的读写分到多个连接和 VIP。<code>mdconnect</code> 可为目录查找等元数据操作保留专用连接。VAST 增强客户端指南中的示例从 <code>nconnect</code> 总数中划出这些连接。</p>",
-          "<p>VAST 的 NFSv4 多路径允许不同文件使用不同 VIP。同一文件的并发请求可以使用分配给该文件的 VIP 上的多条连接。NFSv4 多路径不提供上述 NFSv3 的单文件分流与专用元数据选项。</p>"
-        ],
-        [
-          "<p>The NFSv3 options <code>spread_reads</code> and <code>spread_writes</code> can spread reads and writes for one file across connections and VIPs. <code>mdconnect</code> can reserve connections for metadata operations such as directory lookups. The VAST enhanced client guide shows these connections being reserved from the <code>nconnect</code> total.</p>",
-          "<p>VAST’s NFSv4 multipathing allows different files to use different VIPs. Concurrent requests for the same file can use multiple connections to that file’s assigned VIP. This mode does not offer the NFSv3 single-file spreading or dedicated metadata options.</p>"
-        ]
-      ]
-    },
-    {
-      "t": [
-        "客户端组件与挂载兼容性",
-        "Client Components and Mount Compatibility"
-      ],
-      "d": [
-        "原生 nconnect 需要支持该选项的 Linux 客户端。跨 VIP 的 VAST 多路径需要安装与内核相容的增强客户端。",
-        "Native nconnect requires a Linux client that supports it. VAST multipathing across VIPs requires the enhanced client to match the host kernel."
-      ],
-      "b": [
-        [
-          "<p>同一服务端 IP 已有原生挂载时，后续挂载沿用首次挂载的 <code>nconnect</code> 值。VAST 增强客户端基于开源 Linux NFS 客户端，保留标准 NFS 协议和文件语义，应用可继续使用原挂载目录。VAST 白皮书记载，多路径补丁已提交上游。VAST 的 NFSv4.1 不支持 pNFS。</p>",
-          "<p>参与多路径的 VIP 须可达并提供同一导出目录。VAST 多路径指南将 <code>pconnect</code> 的适用范围标为 vastnfs 4.5 及以后版本。</p>"
-        ],
-        [
-          "<p>When a native mount already exists for the server IP, subsequent mounts reuse the first mount’s <code>nconnect</code> value. The VAST enhanced client is based on the open-source Linux NFS client and preserves standard NFS protocol and file semantics, so applications can keep using their mount directories. VAST’s white paper records the upstream submission of its multipathing patch. VAST does not support pNFS with NFSv4.1.</p>",
-          "<p>The VIPs used for multipathing must be reachable and serve the same export. The VAST multipathing guide documents <code>pconnect</code> for vastnfs 4.5 and later.</p>"
-        ]
-      ]
-    }
-  ]
+ "anim": "v-mpath",
+ "ar": [720/360,360/420],
+ "steps": [
+  {
+   "t": [
+    "默认挂载使用一条 TCP 连接",
+    "A Default Mount Uses One TCP Connection"
+   ],
+   "d": [
+    "应用通过挂载目录访问 NFS。常见的单地址 TCP 挂载使用一条连接传输多个请求。",
+    "Applications access NFS through a mount directory. A typical single-address TCP mount carries multiple requests over one connection."
+   ],
+   "b": [
+    [
+     "<p>NFS（网络文件系统）把服务端导出的目录接入客户端的目录树。Linux NFS 客户端将文件操作转换成远程过程调用（RPC）。一条 TCP 连接上可以有多个尚未完成的 RPC。</p>",
+     "<p>带宽时延积是填满链路所需的在途数据量，等于链路带宽乘以往返时延。TCP 窗口或 NFS 请求并发不足时，单条连接可能无法用满链路。</p>"
+    ],
+    [
+     "<p>NFS, the Network File System, attaches an exported server directory to the client’s directory tree. The Linux NFS client turns file operations into remote procedure calls (RPCs). Multiple RPCs can be outstanding on one TCP connection.</p>",
+     "<p>The bandwidth-delay product is the volume of data in flight needed to fill the link, equal to bandwidth times round-trip time. A single connection may underuse the link if its TCP window or NFS request concurrency is too small.</p>"
+    ]
+   ]
+  },
+  {
+   "t": [
+    "nconnect 在同一地址上建立并行连接",
+    "nconnect Opens Parallel Connections to One Address"
+   ],
+   "d": [
+    "Linux 挂载选项 nconnect 可增加到同一服务端 IP 的 TCP 连接数。应用继续使用同一挂载目录。",
+    "The Linux mount option nconnect opens more TCP connections to the same server IP. Applications continue to use the same mount directory."
+   ],
+   "b": [
+    [
+     "<p>例如 <code>nconnect=4</code> 为同一地址建立四条 TCP 连接，客户端可将不同 RPC 分配到不同连接。Linux <code>nfs(5)</code> 手册给出的原生上限是每个服务端 IP 16 条。收益取决于请求并发度以及客户端、网络和服务端的瓶颈。</p>"
+    ],
+    [
+     "<p>For example, <code>nconnect=4</code> establishes four TCP connections to the same address so the client can dispatch RPCs over different connections. The Linux <code>nfs(5)</code> manual gives a native limit of 16 connections per server IP. Gains depend on request concurrency and bottlenecks in the client, network and server.</p>"
+    ]
+   ]
+  },
+  {
+   "t": [
+    "VIP 决定连接进入哪台 CNode",
+    "The VIP Determines Which CNode Receives the Connection"
+   ],
+   "d": [
+    "同一个 VIP 上的连接进入当前承载它的 CNode。一台 CNode 可以承载多个 VIP。",
+    "Connections to one VIP reach the CNode currently hosting it. A CNode can host multiple VIPs."
+   ],
+   "b": [
+    [
+     "<p>VIP（虚拟 IP）是客户端访问集群的服务地址。VAST 将 VIP 池中的地址分配到 CNode 的网卡。CNode 接收协议请求并执行存储逻辑。</p>",
+     "<p>常规单地址挂载可通过 DNS 选中一个 VIP。不同客户端可以选中不同 VIP，但一个使用单个 VIP 的挂载仍将全部连接发往同一台 CNode。</p>"
+    ],
+    [
+     "<p>A VIP, or virtual IP, is a service address clients use to reach the cluster. VAST assigns addresses from a VIP pool to CNode network interfaces. CNodes receive protocol requests and execute storage logic.</p>",
+     "<p>A regular single-address mount can select one VIP through DNS. Different clients can select different VIPs, while a mount using one VIP still sends all its connections to the same CNode.</p>"
+    ]
+   ]
+  },
+  {
+   "t": [
+    "remoteports 将连接分配到多个 VIP",
+    "remoteports Distributes Connections Across VIPs"
+   ],
+   "d": [
+    "增强客户端可让同一挂载点使用多个 VIP。VIP 由不同 CNode 承载时，I/O 可跨节点分布。",
+    "The enhanced client can use several VIPs for one mount. I/O can span CNodes when different nodes host those VIPs."
+   ],
+   "b": [
+    [
+     "<p><code>remoteports</code> 指定可用的服务端 VIP。使用 <code>remoteports=dns</code> 时，增强客户端查询挂载主机名以取得地址列表。在支持 <code>pconnect</code> 的客户端上，<code>nconnect=4,pconnect=2</code> 示例把四条连接分成两组，每组两条通向同一个 VIP。</p>",
+     "<p>示意中，两台 CNode 在同一时段内并行处理请求。实际送达量取决于可发出的并发请求、网卡、网络和 CNode 可提供的资源。</p>"
+    ],
+    [
+     "<p><code>remoteports</code> identifies eligible server VIPs. With <code>remoteports=dns</code>, the enhanced client resolves the mount hostname to obtain the address list. On a client that supports <code>pconnect</code>, the example <code>nconnect=4,pconnect=2</code> divides the four connections into two groups, each with two connections to one VIP.</p>",
+     "<p>In the schematic, two CNodes handle requests in parallel over the same interval. Actual delivery depends on request concurrency and the available NIC, network and CNode resources.</p>"
+    ]
+   ]
+  },
+  {
+   "t": [
+    "localports 将流量分配到多块客户端网卡",
+    "localports Distributes Traffic Across Client NICs"
+   ],
+   "d": [
+    "NFSv3 增强客户端可指定多个本地源 IP，使不同连接使用不同网卡。",
+    "With NFSv3, the enhanced client can use multiple local source IPs so different connections use different NICs."
+   ],
+   "b": [
+    [
+     "<p>VAST NFS 客户端默认使用一块网卡。<code>localports</code> 可指定源 IP 或网卡名。按名称指定时，网卡必须已启用并配置了 IP 地址，否则挂载会失败。多块网卡和多台 CNode 可以同时参与，具体路径取决于源地址、路由和 VIP 的实际分布。</p>",
+     "<p>在 GPUDirect Storage（GDS）的 RDMA 路径中，VAST 白皮书描述了 NUMA 感知的网卡选择。NUMA 指 CPU 访问不同内存或 I/O 设备的路径成本不同。驱动可选择与目标 GPU 在同一个 NUMA 节点上的 RDMA 网卡，避免数据经过跨 CPU 互连。</p>"
+    ],
+    [
+     "<p>The VAST NFS client uses one NIC by default. <code>localports</code> accepts source IP addresses or interface names. If a named interface is down or has no IP address, the mount fails. Multiple NICs and CNodes can participate in parallel, with actual paths depending on source addresses, routing and VIP placement.</p>",
+     "<p>For the GPUDirect Storage (GDS) RDMA path, VAST’s white paper describes NUMA-aware NIC selection. NUMA means the cost of reaching memory or I/O devices depends on their proximity to a CPU. The driver can select an RDMA NIC on the same NUMA node as the target GPU, avoiding the inter-socket link.</p>"
+    ]
+   ]
+  },
+  {
+   "t": [
+    "NFSv3 与 NFSv4 按不同粒度分流",
+    "NFSv3 and NFSv4 Distribute I/O at Different Granularities"
+   ],
+   "d": [
+    "NFSv3 可将一个文件的 I/O 分到多个 VIP。文档中的 NFSv4 多路径按文件选定 VIP。",
+    "NFSv3 can spread I/O for one file across VIPs. The documented NFSv4 multipath mode assigns each file to one VIP."
+   ],
+   "b": [
+    [
+     "<p>NFSv3 的 <code>spread_reads</code> 和 <code>spread_writes</code> 可将同一文件的读写分到多个连接和 VIP。按 VAST NFS 4.5 挂载参数说明，<code>mdconnect</code> 可为元数据操作额外建立最多 8 条连接。启用后，<code>nconnect</code> 指定的连接只处理读写。VAST 多路径指南的示例则把元数据连接计入 <code>nconnect</code> 总数。</p>",
+     "<p>VAST 的 NFSv4 多路径允许不同文件使用不同 VIP。同一文件的并发请求可以使用分配给该文件的 VIP 上的多条连接。NFSv4 多路径不提供上述 NFSv3 的单文件分流与专用元数据选项。</p>"
+    ],
+    [
+     "<p>The NFSv3 options <code>spread_reads</code> and <code>spread_writes</code> can spread reads and writes for one file across connections and VIPs. The VAST NFS 4.5 mount parameter reference describes <code>mdconnect</code> as adding up to 8 dedicated metadata connections. With <code>mdconnect</code> enabled, the connections specified by <code>nconnect</code> handle only reads and writes. The example in the VAST multipathing guide counts metadata connections in the <code>nconnect</code> total.</p>",
+     "<p>VAST’s NFSv4 multipathing allows different files to use different VIPs. Concurrent requests for the same file can use multiple connections to that file’s assigned VIP. This mode does not offer the NFSv3 single-file spreading or dedicated metadata options.</p>"
+    ]
+   ]
+  },
+  {
+   "t": [
+    "客户端组件与挂载兼容性",
+    "Client Components and Mount Compatibility"
+   ],
+   "d": [
+    "原生 nconnect 需要支持该选项的 Linux 客户端。跨 VIP 的 VAST 多路径需要安装与内核相容的增强客户端。",
+    "Native nconnect requires a Linux client that supports it. VAST multipathing across VIPs requires the enhanced client to match the host kernel."
+   ],
+   "b": [
+    [
+     "<p>同一服务端 IP 已有原生挂载时，后续挂载沿用首次挂载的 <code>nconnect</code> 值。VAST 增强客户端基于开源 Linux NFS 客户端，保留标准 NFS 协议和文件语义，应用可继续使用原挂载目录。VAST 白皮书记载，多路径补丁已提交上游。VAST 的 NFSv4.1 不支持 pNFS。</p>",
+     "<p>参与多路径的 VIP 须可达并提供同一导出目录。VAST 多路径指南将 <code>pconnect</code> 的适用范围标为 vastnfs 4.5 及以后版本。</p>"
+    ],
+    [
+     "<p>When a native mount already exists for the server IP, subsequent mounts reuse the first mount’s <code>nconnect</code> value. The VAST enhanced client is based on the open-source Linux NFS client and preserves standard NFS protocol and file semantics, so applications can keep using their mount directories. VAST’s white paper records the upstream submission of its multipathing patch. VAST does not support pNFS with NFSv4.1.</p>",
+     "<p>The VIPs used for multipathing must be reachable and serve the same export. The VAST multipathing guide documents <code>pconnect</code> for vastnfs 4.5 and later.</p>"
+    ]
+   ]
+  }
+ ]
 };
 </script>
 <script src="../../assets/topic.js?v=83d3dec0"></script>

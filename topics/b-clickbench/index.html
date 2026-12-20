@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="../../assets/brand/brand.css?v=bf9d99d8">
 <link rel="stylesheet" href="../../assets/anim/b-clickbench.css?v=3be06b88">
 <script>window.SS_ROOT='../../';</script>
-<link rel="stylesheet" href="../../assets/topic.css?v=7e91aceb">
+<link rel="stylesheet" href="../../assets/topic.css?v=702605a0">
 </head>
 <body class="topic-b-clickbench">
 <script src="../../assets/symbols.js?v=01f317a9"></script>
@@ -53,7 +53,7 @@
   <section class="source-section" aria-labelledby="sources-title">
     <div class="src"><h2 id="sources-title" data-en="Sources">出处</h2><ul>
       <li data-en="&lt;a href=&quot;https://github.com/ClickHouse/ClickBench&quot;&gt;ClickBench Methodology, Including Runs, Caching, and Aggregation&lt;/a&gt;"><a href="https://github.com/ClickHouse/ClickBench">ClickBench 官方方法，含运行、缓存与汇总规则</a></li>
-      <li data-en="&lt;a href=&quot;https://github.com/ClickHouse/ClickBench/blob/main/CHANGELOG.md&quot;&gt;ClickBench Changelog&lt;/a&gt;"><a href="https://github.com/ClickHouse/ClickBench/blob/main/CHANGELOG.md">ClickBench 变更日志</a></li>
+      <li data-en="&lt;a href=&quot;https://github.com/ClickHouse/ClickBench/blob/main/CHANGELOG.md&quot;&gt;ClickBench Changelog (Cold Query Timing Change, December 13, 2026)&lt;/a&gt;"><a href="https://github.com/ClickHouse/ClickBench/blob/main/CHANGELOG.md">ClickBench 变更日志（2026-12-13 冷查询计时变更）</a></li>
     </ul></div>
   </section>
 
@@ -79,12 +79,12 @@
   <span>© 2026 Lin Shan</span>
 </div></footer>
 
-<script src="../../data/lines.js?v=ea549bad"></script>
-<script src="../../data/stations.js?v=9db22ed9"></script>
+<script src="../../data/lines.js?v=de4a1b07"></script>
+<script src="../../data/stations.js?v=c5520761"></script>
 <script src="../../data/maps.js?v=3919b7c0"></script>
 <script src="../../data/talks.js?v=de2cda57"></script>
 <script src="../../data/vendors.js?v=ed1fff55"></script>
-<script src="../../assets/core.js?v=c6bd7787"></script>
+<script src="../../assets/core.js?v=a6b1d597"></script>
 <script src="../../assets/anim/b-clickbench.js?v=d59394dc"></script>
 <script>
 window.SS_TOPIC_CFG={
@@ -106,11 +106,11 @@ window.SS_TOPIC_CFG={
    "b": [
     [
      "<p>宽表把许多字段放在同一张表里。ClickBench 的输入来自生产环境访问日志，固定数据集约有一亿行，标准查询集有 43 条。查询设计覆盖顺序扫描、带筛选条件的扫描及关系运算。由于输入是一张表，测试范围以单表分析为主。</p>",
-     "<p>截至 2026-11-23，项目采用持续更新的公开方法和结果，未设编号发布轮次。官方变更日志的最新记录日期为 2026-11-18，更新了报告的存储类型筛选。</p>"
+     "<p>ClickBench 持续更新公开的测试方法和结果，未设编号发布轮次。截至 2026-12-20，官方变更日志的最新记录日期为 2026-12-13，涉及冷查询的计时方式。</p>"
     ],
     [
      "<p>A wide table puts many fields in one table. ClickBench uses a fixed dataset of about 100 million rows derived from production web analytics logs and a set of 43 queries. The queries cover scans, filtered scans, and relational operations, primarily within that one table.</p>",
-     "<p>As of November 23, 2026, the project continuously publishes its methodology and results with no numbered rounds. The latest official changelog entry is dated November 18, 2026 and updates the report’s storage-type selector.</p>"
+     "<p>ClickBench continually updates its public methodology and results without numbered rounds. As of December 20, 2026, the latest official changelog entry is dated December 13, 2026 and covers a change to cold query timing.</p>"
     ]
    ]
   },
@@ -165,11 +165,13 @@ window.SS_TOPIC_CFG={
    ],
    "b": [
     [
-     "<p>冷跑取第一次用时。热跑要求第二次与第三次均成功，再取较短用时。每条查询以适用比较集合内的最快用时为基准，条目用时和基准各加 10 ms 后求比，再对各查询的比值取几何平均。</p>",
+     "<p>冷跑取第一次用时。自 2026-12-13 起，ClickBench 将系统启动时间计入每条查询的冷跑用时。若未测量启动时间、结果标有 <code>no-cold</code>，或首次查询用时已包含启动时间，则不再另加。</p>",
+     "<p>热跑要求第二次与第三次均成功，再取较短用时。每条查询以适用比较集合内的最快用时为基准，条目用时和基准各加 10 ms 后求比，再对各查询的比值取几何平均。</p>",
      "<p>失败或缺失的计时在汇总时按项目规则代入惩罚值。相对汇总分会随查询选择、基准集合和缓存条件而变化。</p>"
     ],
     [
-     "<p>Cold scoring uses the first run. Hot scoring uses the shorter of runs two and three if both succeed. For each query, the fastest time in the comparison set is the baseline. The ratio divides the measured time plus 10 ms by the baseline plus 10 ms. The query ratios are combined using a geometric mean.</p>",
+     "<p>Cold scoring uses the first run. Since December 13, 2026, ClickBench has included system startup time in each query’s cold runtime. It adds nothing to the first run if startup time was not measured, the result is tagged <code>no-cold</code>, or the query time already includes startup.</p>",
+     "<p>Hot scoring uses the shorter of runs two and three if both succeed. For each query, the fastest time in the comparison set is the baseline. The ratio divides the measured time plus 10 ms by the baseline plus 10 ms. The query ratios are combined using a geometric mean.</p>",
      "<p>Failed or missing timings are subject to the project’s penalty rules. The relative summary can change with query selection, the reference set, and cache conditions.</p>"
     ]
    ]
