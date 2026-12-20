@@ -23,11 +23,37 @@
     let step = 0, width, height, elapsed, last, frame = 0, layers;
     host.classList.add(cls('host'));
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 6;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const show of layers) show(time);
     }
     function tick(now) {
-      elapsed = (elapsed + Math.min(0.05, Math.max(0, (now - last) / 1000))) % cycle;
+      elapsed = (elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.05, Math.max(0, (now - last) / 1000)), settled)) % cycle;
       last = now;
       paint(elapsed);
       frame = requestAnimationFrame(tick);
@@ -107,7 +133,7 @@
         if (letter) labelAt(marker, 0, 0, letter, 'letter');
         layers.push(time => {
           const progress = (time - start) / duration;
-          marker.style.opacity = Math.max(0, Math.min(1, progress * 12, (1 - progress) * 12));
+          marker.style.opacity = arrival(time, start + duration) ? 0.9 : Math.max(0, Math.min(1, progress * 12, (1 - progress) * 12));
           const point = line.getPointAtLength(length * Math.max(0, Math.min(1, progress)));
           marker.setAttribute('transform', `translate(${point.x} ${point.y})`);
         });
@@ -130,6 +156,8 @@
       scenes[step].draw({ p, mobile, box, outline, label, reveal, link, travel, chain });
       labelAt(svg, width / 2, height - 15, '示意，不代表实测数字|Schematic, not measured', 'detail');
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(reduce.matches ? 5.7 : elapsed);
       if (onLayout) onLayout(width / height, mobile);
       run();
@@ -150,6 +178,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return step; }
     };
     host.__anim = control;
@@ -230,6 +262,34 @@
         link(cx, compute, { at: 2.05 });
       }
     }
+  ];
+
+  const beatScenes = [
+    [
+      [0.34,1.032, "Arm 配置板上的网络引擎", "Arm configures the onboard network engine"],
+      [1.26,1.95, "主机沿 PCIe 送入数据", "The host sends data over PCIe"],
+      [1.98,2.672, "网络引擎从端口发出数据", "The engine sends data through the port"]
+    ],
+    [
+      [0.5,1.192, "Arm 下发转发规则", "Arm installs the forwarding rule"],
+      [1.24,1.93, "主机数据进入嵌入式交换机", "Host traffic enters the embedded switch"],
+      [1.96,2.652, "命中规则的报文转发到端口", "Matching packets are forwarded to the port"]
+    ],
+    [
+      [0.42,1.172, "主机向 SNAP 提交块请求", "The host submits block I/O to SNAP"],
+      [1.34,2.112, "SNAP 向后端存储发出请求", "SNAP sends the request to storage"],
+      [2.32,3.012, "后端向 SNAP 返回读数据", "Storage returns read data to SNAP"],
+      [3.2,4.272, "SNAP 把读数据交还主机", "SNAP returns the data to the host"]
+    ],
+    [
+      [0.54,1.332, "管理员配置受限模式", "The administrator configures restricted mode"],
+      [1.42,2.112, "主机在获授权的接口发送流量", "The host sends through the authorized interface"],
+      [2.18,2.872, "设备向业务网络转发", "The device forwards to the workload network"]
+    ],
+    [
+      [0.44,1.152, "流量进入对应的网络部件", "Traffic enters its designated network component"],
+      [1.32,2.732, "存储管理流量和计算流量各走对应网络", "Storage and management traffic take a separate path from compute traffic"]
+    ]
   ];
 
   window.SSAnim = window.SSAnim || {};

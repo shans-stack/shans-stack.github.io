@@ -74,7 +74,17 @@ const ICONS = {
   "cross": "M4 2l11 11m0-11L4 13"
 };
 
+const playbackCues = [
+  [{"s":0.18,"t":0.94,"label":["工作区视频 → Cosmos","Work Cell Video → Cosmos"]},{"s":1.05,"t":1.81,"label":["Cosmos → 候选片段","Cosmos → Candidate Clip"]}],
+  [{"s":0.17,"t":0.93,"label":["起始帧、动作序列 → Cosmos 3 Super","Initial Frame, Action Sequence → Cosmos 3 Super"]},{"s":1.07,"t":1.83,"label":["Cosmos 3 Super → 后续观测","Cosmos 3 Super → Future Observations"]}],
+  [{"s":0.18,"t":0.94,"label":["深度、边缘 → Cosmos Transfer","Depth, Edges → Cosmos Transfer"]},{"s":1.06,"t":1.82,"label":["Cosmos Transfer → 合成画面","Cosmos Transfer → Synthetic Frame"]}],
+  [{"s":0.18,"t":0.94,"label":["候选片段 → 片段评估","Candidate Clips → Clip Evaluation"]},{"s":1.02,"t":2.04,"label":["片段评估 → 保留、退回","Clip Evaluation → Accepted, Rejected"]}],
+  [{"s":0.18,"t":0.94,"label":["真实样本、合成片段 → 策略训练","Real Examples, Synthetic Clips → Policy Training"]},{"s":1.05,"t":1.81,"label":["策略训练 → 目标任务评估","Policy Training → Target Task Evaluation"]}]
+];
+
 function mount(host, options = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const compact = matchMedia("(max-width: 640px)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -240,8 +250,17 @@ function mount(host, options = {}) {
     options.onLayout?.(view, mobile);
   }
 
+  function playbackSpec() {
+    const list = playbackCues[index];
+    return list?.length ? {T: end, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function tick(now) {
-    elapsed += Math.min(.05, Math.max(0, (now - last) / 1000));
+    elapsed += advancePlayback(Math.min(.05, Math.max(0, (now - last) / 1000)));
     last = now;
     const time = elapsed % end;
     paint(time);
@@ -257,7 +276,7 @@ function mount(host, options = {}) {
 
   function draw() {
     build();
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     paint(reduced.matches ? end : 0, reduced.matches);
     run();
   }
@@ -267,6 +286,19 @@ function mount(host, options = {}) {
   draw();
 
   const control = {
+    time() { return elapsed % end; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = seconds % (end);
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed % end, false);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) {
       index = Math.max(0, Math.min(SCENES.length - 1, i));
       draw();

@@ -3,7 +3,18 @@
   const sizes = [[800, 350], [360, 440]];
   const steps = [["从工作负载定义服务", "Defining the Service from the Workload"], ["五层核心与横向控制", "Five Core Layers and Cross-Stack Controls"], ["按需叠加行业与能力要求", "Applying Industry and Capability Requirements"], ["选择硬件与软件实施路径", "Choosing Hardware and an Implementation Path"], ["核对支持与运维责任", "Confirming Support and Operational Ownership"]];
 
+  const playbackCues = [
+    [{"s":0.1,"t":1.65,"label":["工作负载 → 服务目标","Workload Demand → Service Objectives"]},{"s":1.65,"t":3.24,"label":["服务目标 → 实施需求","Service Objectives → Design Requirements"]}],
+    [{"s":0,"t":0.715,"label":["查看工作负载","Highlight Workload Demand"]},{"s":0.9,"t":1.615,"label":["查看AI 平台","Highlight AI Platform"]},{"s":1.8,"t":2.515,"label":["查看平台服务","Highlight Platform Services"]},{"s":2.7,"t":3.415,"label":["查看云原生平台","Highlight Cloud-Native Platform"]},{"s":3.6,"t":4.315,"label":["查看硬件基础","Highlight Hardware Foundation"]}],
+    [{"s":0.1,"t":1.825,"label":["行业配置档 → 共用层与接口","Industry Profile → Shared Layers & Interfaces"]},{"s":1.85,"t":3.59,"label":["能力参考设计 → 共用层与接口","Capability Design → Shared Layers & Interfaces"]}],
+    [{"s":0.25,"t":1.35,"label":["硬件参考架构 → 已发布实例","Hardware Architecture → Published Example"]},{"s":1.35,"t":2.34,"label":["已发布实例 → 实施配置","Published Example → Implementation"]},{"s":2.4,"t":3.5,"label":["硬件参考架构 → 目录候选方案","Hardware Architecture → Catalog Candidates"]},{"s":3.5,"t":4.49,"label":["目录候选方案 → 实施配置","Catalog Candidates → Implementation"]}],
+    [{"s":0.1,"t":3.2,"label":["版本与支持、信任与权限、运维责任 → 决策记录","Versions & Support, Trust & Access, Operations Owners → Decision Record"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const media = matchMedia("(max-width: 640px)");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -62,7 +73,8 @@
         const progress = Math.max(0, Math.min(1, phase));
         const point = path.getPointAtLength(length * (reverse ? 1 - progress : progress));
         mark.setAttribute("transform", "translate(" + point.x + " " + point.y + ")");
-        mark.style.opacity = Math.max(0, Math.min(1, phase * 10, (1 - phase) * 10));
+        const landed = phase >= 1 && (phase - 1) * duration <= .12;
+        mark.style.opacity = landed ? .85 : Math.max(0, Math.min(1, phase * 10, (1 - phase) * 10));
       });
     }
 
@@ -189,11 +201,20 @@
     }
 
     function paint() {
-      for (const effect of effects) effect(elapsed, motion.matches);
+      for (const effect of effects) effect(elapsed, (motion.matches && !manualFrame));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: 5.4, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
     }
 
     function frameTick(now) {
-      elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      elapsed += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
       last = now;
       paint();
       raf = requestAnimationFrame(frameTick);
@@ -222,9 +243,23 @@
     document.addEventListener("ss-lang", draw);
     layout();
     const controls = {
+      time() { return elapsed % 5.4; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.4);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(step) {
         index = Math.max(0, Math.min(scenes.length - 1, step));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         draw();
         start();
       },

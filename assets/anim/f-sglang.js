@@ -64,7 +64,17 @@
     return el;
   }
 
+  const playbackCues = [
+    [{"s":0.42,"t":1.06,"label":["请求 → 预填充","Request → Prefill"]},{"s":1.06,"t":1.74,"label":["预填充 → 解码","Prefill → Decode"]}],
+    [{"s":0.42,"t":1.06,"label":["树根 → 树边 A B C","Root → Edge A B C"]},{"s":1.06,"t":1.74,"label":["树边 A B C → 显存","Edge A B C → GPU Memory"]}],
+    {"desktop":[{"s":0.42,"t":1.06,"label":["树根 → A B","Root → A B"]},{"s":1.06,"t":1.9548387,"label":["A B → C、D","A B → C, D"]}],"mobile":[{"s":0.42,"t":1.06,"label":["树根 → A B","Root → A B"]},{"s":1.06,"t":2.7903226,"label":["A B → C、D","A B → C, D"]}]},
+    {"desktop":[{"s":0.42,"t":2.36,"label":["请求 A B E → A B、请求 A B E → E、A B → 模型、E → 预填充","Request A B E → A B · Request A B E → E · A B → Model · E → Prefill"]}],"mobile":[{"s":0.42,"t":2.3303226,"label":["请求 A B E → A B、请求 A B E → E、A B → 模型","Request A B E → A B · Request A B E → E · A B → Model"]},{"s":2.3303226,"t":3.0103226,"label":["E → 预填充","E → Prefill"]}]},
+    {"desktop":[{"s":0.42,"t":1.06,"label":["树根 → A B","Root → A B"]},{"s":1.06,"t":1.9548387,"label":["A B → D、C","A B → D, C"]}],"mobile":[{"s":0.42,"t":1.06,"label":["树根 → A B","Root → A B"]},{"s":1.06,"t":2.7903226,"label":["A B → D、C","A B → D, C"]}]}
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     host.classList.add(id + '-anim');
     const svg = element(host, 'svg', { role: 'img' });
     const media = matchMedia('(max-width: 640px)');
@@ -205,8 +215,17 @@
       paint(motion.matches ? Math.max(0, duration - 1) : elapsed);
     }
 
+    function playbackSpec() {
+      const list = (playbackCues[step]?.desktop || playbackCues[step]?.mobile) ? playbackCues[step][media.matches ? "mobile" : "desktop"] : playbackCues[step];
+      return list?.length ? {T: duration, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, (now - last) / 1000);
+      elapsed += advancePlayback(Math.max(0, (now - last) / 1000));
       last = now;
       if (duration && elapsed >= duration) elapsed %= duration;
       paint(elapsed);
@@ -222,13 +241,26 @@
     }
 
     function rebuild() {
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       draw();
       if (opts.onLayout) opts.onLayout(ratio(), media.matches);
       play();
     }
 
     const control = {
+      time() { return elapsed % duration; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (duration);
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         step = Math.max(0, Math.min(scenes.length - 1, i));
         rebuild();

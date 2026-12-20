@@ -240,12 +240,60 @@ return SCENE;
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 var NS='http://www.w3.org/2000/svg';
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+let elapsed=0;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 1: {
+      return {T:9,list:[
+        {s:0.3,t:2.55,label:lang()==='en'?"Program empty pages":"写入空页"},
+        {s:3,t:4.15,label:lang()==='en'?"Overwrite into new pages and invalidate old pages":"改写到新页，旧页作废"},
+        {s:5.2,t:6.2,label:lang()==='en'?"Erase the whole block":"整块擦除"},
+      ]};
+    }
+    case 2: {
+      return {T:10,list:[
+        {s:0.8,t:5.05,label:lang()==='en'?"Copy live pages into a new block":"把有效页复制到新块"},
+        {s:5.3,t:6.2,label:lang()==='en'?"Erase old blocks":"擦除旧块"},
+      ]};
+    }
+    case 3: {
+      return {T:8,list:[
+        {s:0.25,t:2.65,label:lang()==='en'?"Persist in SCM and assemble full pages":"SCM 持久化并组织整页"},
+        {s:3.4,t:5.1,label:lang()==='en'?"Program full pages into flash":"整页数据写入闪存"},
+      ]};
+    }
+    case 4: {
+      return {T:9,list:[
+        {s:0.3,t:3.5,label:lang()==='en'?"Write aligned stripe segments":"按对齐条带段写入"},
+        {s:3.55,t:4.15,label:lang()==='en'?"Retain invalid chunks until strip reclamation":"失效块保留至条带段回收"},
+        {s:4.25,t:6.05,label:lang()==='en'?"Move out live chunks":"迁出有效块"},
+        {s:6.8,t:7.1,label:lang()==='en'?"Release the whole strip":"释放整段空间"},
+      ]};
+    }
+    case 6: {
+      return {T:14,list:[
+        {s:0.6,t:13.4,label:lang()==='en'?"Balance stripe placement and reclaim space":"均衡放置条带并回收空间"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 host.classList.add('ssa-'+ID);host.innerHTML='';
 const svg=document.createElementNS(NS,'svg');svg.setAttribute('class',ID+'-scene');svg.setAttribute('role','img');host.appendChild(svg);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const mq=matchMedia('(max-width: 640px)');
-let L=null,E={},S={items:[],v:{}},step=0,T0=0,raf=0,paused=!!opts.paused,pausedAt=0,dead=false;
+let L=null,E={},S={items:[],v:{}},step=0,raf=0,paused=!!opts.paused,dead=false;
 /* 文字：中文原样，英文取 EN；手机版放不下时取 ENM 的短写法 */
 function T(s){if(lang()!=='en')return s;if(L&&L.mobile&&ENM[s]!==undefined)return ENM[s];return EN[s]!==undefined?EN[s]:s}
 /* ---------- 画图小工具 ---------- */
@@ -284,28 +332,40 @@ function applyVis(){
   svg.querySelectorAll('[data-show]').forEach(g=>g.classList.toggle('hid',!g.dataset.show.split(' ').includes(String(step+1))));
 }
 function newSim(){S.items.forEach(o=>o.remove());S={items:[],v:{}}}
-function loop(now){const t=Math.max(0,(now-T0)/1000);SCENE.modes[step].frame(t,S);raf=requestAnimationFrame(loop)}
-function go(){cancelAnimationFrame(raf);if(paused||dead||reduced.matches)return;raf=requestAnimationFrame(loop)}
-function enter(i){
+
+function loop(now){
+  const dt=advancePlayback(now,elapsed);
+  if(dt>0){elapsed+=dt;const t=elapsed;SCENE.modes[step].frame(t,S)}
+  raf=requestAnimationFrame(loop);
+}
+function go(){cancelAnimationFrame(raf);if(paused||dead||reduced.matches)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);newSim();
   SCENE.reset&&SCENE.reset(S);
   applyVis();
   const m=SCENE.modes[i];m.enter&&m.enter(S);
-  if(reduced.matches){m.frame((SCENE.still||[])[i]||2,S);return}
-  m.frame(0,S);T0=pausedAt=performance.now();go();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;elapsed=target??(reduced.matches?((SCENE.still||[])[i]||2):0);
+  m.frame(elapsed,S);go();
 }
 function build(){L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);
   SCENE.build(L,E);E.pk=el('g',{class:'pklayer'});SCENE.over&&SCENE.over(L,E);
   svg.setAttribute('aria-label',T(ARIA));if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile)}
-function rebuild(){build();enter(step)}
+function rebuild(){
+  const position=paused&&true?(elapsed):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 reduced.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();enter(0);
 const ctrl={
+  beats(){return activeBeats},
+  time(){return elapsed},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(SCENE.modes.length-1,i)))},
-  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf);pausedAt=performance.now()},
-  resume(){if(!paused)return;paused=false;T0+=performance.now()-pausedAt;go()},
+  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf)},
+  resume(){if(!paused)return;paused=false;go()},
   destroy(){dead=true;cancelAnimationFrame(raf);mq.removeEventListener('change',rebuild);reduced.removeEventListener('change',rebuild);document.removeEventListener('ss-lang',onLang);host.innerHTML='';host.classList.remove('ssa-'+ID);delete host.__anim},
   ratio(){return L.W/L.H},
   step(){return step}

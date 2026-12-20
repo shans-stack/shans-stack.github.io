@@ -86,12 +86,32 @@
       block([x, y], tone);
     }
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => cycle;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[index];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const track of tracks) track(time);
     }
 
     function animate(now) {
-      if (last !== null) elapsed += Math.max(0, Math.min(.05, (now - last) / 1000));
+      if (last !== null) elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.max(0, Math.min(.05, (now - last) / 1000)), settled);
       last = now;
       paint(elapsed % cycle);
       frame = requestAnimationFrame(animate);
@@ -109,7 +129,7 @@
 
     function build() {
       const mobile = narrow.matches;
-      const reduced = motion.matches;
+      const reduced = motion.matches && !beatScenes[index];
       width = mobile ? 360 : 900;
       height = mobile ? 520 : 360;
       svg.replaceChildren();
@@ -130,6 +150,8 @@
         loop(seconds) { cycle = seconds; }});
       text([width / 2, height - 22], '示意，不代表实测数字', 'note');
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(0);
       play();
       onLayout?.(width / height, mobile);
@@ -148,6 +170,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return index; }
     };
     narrow.addEventListener('change', build);
@@ -235,6 +261,24 @@
         send(feedback, {at: 3.15, duration: 2.8, tone: 'control'});
       }
     }]
+  ];
+
+  const beatScenes = [
+    [
+      [0,3.432, "适配器经以太网传送 RDMA 数据", "Adapters carry RDMA over Ethernet"]
+    ],
+    [
+      [0,3.332, "报文沿二层交换路径到达目的端", "The packet reaches the destination over the switched link"]
+    ],
+    [
+      [0,3.332, "报文经 IP 路由抵达目的子网", "The packet reaches its destination subnet over IP routing"]
+    ],
+    [
+      [0.34,4.932, "接收端确认报文并把确认返回发送端", "The receiver acknowledges the packet and sends confirmation"]
+    ],
+    [
+      [0.34,5.992, "暂停信号保护相邻链路，拥塞反馈送回源端", "Pause protects the adjacent link while congestion feedback reaches the sender"]
+    ]
   ];
 
   window.SSAnim = window.SSAnim || {};

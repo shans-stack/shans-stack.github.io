@@ -2,7 +2,18 @@
   const id = 'w-pod';
   const prefix = 'ssa-w-pod';
 
+  const playbackCues = [
+    [{"s":0.2,"t":1.09,"label":["NVMe SSD → NeuralMesh","NVMe SSD → NeuralMesh"]},{"s":1.15,"t":2.04,"label":["NeuralMesh → GPU 客户端","NeuralMesh → GPU Clients"]}],
+    null,
+    [{"s":0.2,"t":2.24,"label":["统一命名空间 → TLC、QLC","Shared Namespace → TLC, QLC"]}],
+    null,
+    null,
+    null
+  ];
+
   function mount(host, options = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const compact = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const ns = 'http://www.w3.org/2000/svg';
@@ -180,8 +191,17 @@
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: period, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.min(.08, Math.max(0, (now - last)/1000));
+      elapsed += advancePlayback(Math.min(.08, Math.max(0, (now - last)/1000)));
       last = now;
       render(elapsed % period);
       frame = requestAnimationFrame(tick);
@@ -205,7 +225,7 @@
       svg.append(layer);
       text(w/2, h - 14, T('示意，不代表实测数字', 'Schematic · No Measured Figures'), {style: 'note'});
       svg.setAttribute('aria-label', labels.join(' · '));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       render(0, reduced.matches || paused);
       options.onLayout?.(w/h, compact.matches);
       play();
@@ -215,6 +235,19 @@
     reduced.addEventListener('change', build);
     document.addEventListener('ss-lang', build);
     const control = {
+      time() { return elapsed % period; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (period);
+        beatClock.reset();
+        last = performance.now();
+        render(elapsed % period, false);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { step = Math.min(scenes.length - 1, Math.max(0, i)); build(); },
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { if (paused) { paused = false; play(); } },

@@ -146,9 +146,34 @@
       options.onLayout?.(ratio(), compact);
     }
 
-    function paint(time) {
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 3.8;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed, false);
+    }
+
+    function paint(time, still = motion.matches) {
       const scene = scenes[step];
-      const still = motion.matches;
       const waiting = scene.growing && !still && time < 1.22;
       const result = (!scene.events || still || time >= 2.28) && !waiting;
       if (showingResult !== result) {
@@ -166,18 +191,19 @@
       }
       for (const {path, length, marker, start} of packets) {
         const p = (time - start) / 0.96;
-        const visible = !still && p >= 0 && p < 1;
+        const landed = arrival(time, start + 0.96);
+        const visible = landed || !still && p >= 0 && p < 1;
         marker.style.visibility = visible ? 'visible' : 'hidden';
         if (!visible) continue;
-        const point = path.getPointAtLength(length * p);
+        const point = path.getPointAtLength(length * Math.min(p, 1));
         marker.setAttribute('x', point.x - 5);
         marker.setAttribute('y', point.y - 5);
-        marker.style.opacity = Math.min(1, p * 12, (1 - p) * 12);
+        marker.style.opacity = landed ? 0.9 : Math.min(1, p * 12, (1 - p) * 12);
       }
     }
 
     function tick(now) {
-      elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.05, Math.max(0, (now - last) / 1000)), settled);
       last = now;
       paint(elapsed % 3.8);
       frame = requestAnimationFrame(tick);
@@ -190,6 +216,8 @@
     }
     function reset() {
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       showingResult = null;
       draw();
       paint(0);
@@ -209,6 +237,10 @@
         delete host.__anim;
       },
       ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => step
     };
     mobile.addEventListener('change', reset);
@@ -218,6 +250,29 @@
     reset();
     return controller;
   }
+
+  const beatScenes = [
+    [
+      [0.48,1.472, "请求进入选中的模型副本", "The request reaches the selected model replica"]
+    ],
+    [
+      [0.48,1.472, "请求转发到仍有容量的副本", "The request goes to a replica with available capacity"]
+    ],
+    [
+      [0.48,1.472, "请求到达可复用前缀的副本", "The request reaches a replica with a reusable prefix"]
+    ],
+    [
+      [0.48,1.472, "有缓存的副本忙时，请求转到更空闲的副本", "A less busy replica receives the request when the cached replica is busy"]
+    ],
+    [
+      [0.28,1.272, "缓存变更事件进入路由索引", "Cache-change events reach the routing index"],
+      [1.32,2.312, "索引更新可用于后续路由", "The updated index is available to later requests"]
+    ],
+    [
+      [1.2,1.252, "副本完成加载并变为就绪", "The replica finishes loading and becomes ready"],
+      [1.36,2.372, "就绪的副本接收请求", "The ready replica receives a request"]
+    ]
+  ];
 
   window.SSAnim ||= {};
   window.SSAnim[id] = {steps: 6, mount};

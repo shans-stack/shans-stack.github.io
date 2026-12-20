@@ -80,12 +80,12 @@ const scenes = [
 const note = ['示意，不代表实测数字', 'Illustration without measured data'];
 const ns = 'http://www.w3.org/2000/svg';
 
-function mount(host, {onLayout} = {}) {
+function mount(host, {onLayout, paused = false} = {}) {
   const narrow = matchMedia('(max-width: 640px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const local = ([zh, en]) => window.SS.L(zh, en);
   const ratio = () => narrow.matches ? 356 / 430 : 920 / 310;
-  let step = 0, paused = false, frame, elapsed = 0, previous, nodes, routes;
+  let step = 0, frame, elapsed = 0, previous, nodes, routes;
 
   function draw(parent, tag, attributes, type, content) {
     const element = document.createElementNS(ns, tag);
@@ -157,6 +157,26 @@ function mount(host, {onLayout} = {}) {
     paint(reduced.matches ? 3.6 : elapsed);
   }
 
+  const frameClock = window.SS.beatClock();
+  let playbackRate = 1, settled = null;
+  const period = () => 4.4;
+  const playhead = () => elapsed % period();
+
+  function beats() {
+    const phase = beatScenes[step];
+    if (!phase) return null;
+    const english = window.SS_LANG === 'en';
+    return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+  }
+
+  function seek(seconds) {
+    if (!Number.isFinite(seconds)) return;
+    const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+    elapsed = t;
+    frameClock.reset();
+    paint(elapsed);
+  }
+
   function paint(time) {
     const arrived = new Set();
     for (const {group, path, packet, length, to, start} of routes) {
@@ -175,7 +195,7 @@ function mount(host, {onLayout} = {}) {
   }
 
   function tick(now) {
-    elapsed = (elapsed + Math.max(0, now - previous) / 1000) % 4.4;
+    elapsed = (elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, Math.max(0, now - previous) / 1000), settled)) % 4.4;
     previous = now;
     paint(elapsed);
     frame = requestAnimationFrame(tick);
@@ -200,7 +220,7 @@ function mount(host, {onLayout} = {}) {
   run();
 
   const animation = {
-    show(index) { step = index; elapsed = 0; rebuild(); run(); },
+    show(index) { step = index; elapsed = 0; frameClock.reset(); settled = beats(); rebuild(); run(); },
     pause() { paused = true; cancelAnimationFrame(frame); },
     resume() { paused = false; run(); },
     destroy() {
@@ -212,11 +232,38 @@ function mount(host, {onLayout} = {}) {
       delete host.__anim;
     },
     ratio,
+    beats,
+    time: playhead,
+    seek,
+    setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
     step: () => step
   };
   host.__anim = animation;
   return animation;
 }
+
+const beatScenes = [
+  [
+    [0.08,1.092, "不同租户使用有隔离边界的共享资源", "Tenants use shared resources within distinct boundaries"]
+  ],
+  [
+    [0.08,0.852, "角色绑定限定到租户", "The role binding scopes access to the tenant"],
+    [0.94,1.712, "允许访问本租户并阻止越界", "Allow in-tenant access and block cross-tenant access"]
+  ],
+  [
+    [0.08,0.852, "流量先经过网络策略", "Traffic goes through network policy"],
+    [0.94,1.712, "策略放行授权流量并阻断跨租户链路", "Policy allows authorized traffic and blocks the cross-tenant link"]
+  ],
+  [
+    [0.08,0.852, "工作负载挂载各自的卷", "Workloads mount their respective volumes"]
+  ],
+  [
+    [0.08,1.832, "配额检查分流可调度和超额请求", "Quota checks separate eligible requests from over-quota requests"]
+  ],
+  [
+    [0.08,1.312, "调度按隔离边界选择专用或共享节点", "Scheduling selects dedicated or shared nodes by isolation boundary"]
+  ]
+];
 
 (window.SSAnim ||= {})[id] = {steps: 6, mount};
 })();

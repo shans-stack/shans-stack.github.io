@@ -83,7 +83,17 @@
 
   const cycle = 5.3;
 
+  const playbackCues = [
+    [{"s":0.3,"t":1.59,"label":["EXAScaler 客户端 → MDS","EXAScaler Client → MDS"]},{"s":1.75,"t":3.19,"label":["OSS → EXAScaler 客户端","OSS → EXAScaler Client"]}],
+    [{"s":0.45,"t":2.14,"label":["EXAScaler 客户端 → 存储服务","EXAScaler Client → Storage Service"]}],
+    [{"s":0.45,"t":1.94,"label":["EXAScaler 客户端 → 同网端点","EXAScaler Client → Same Network"]}],
+    [{"s":0.3,"t":1.45,"label":["客户端 → LNet 路由器","Client → LNet Router"]},{"s":1.45,"t":2.64,"label":["LNet 路由器 → OSS","LNet Router → OSS"]}],
+    [{"s":0.3,"t":3.09,"label":["EXAScaler 客户端 → 存储服务","EXAScaler Client → Storage Service"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(ns, 'svg');
@@ -213,15 +223,24 @@
           item.setAttribute('transform', `translate(${p.x} ${p.y})`);
         });
       };
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       paint(0, reduced.matches);
       onLayout?.(width/height, mobile);
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: cycle, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
       const delta = Math.min(.05, Math.max(0, (now-last)/1000));
       last = now;
-      elapsed = (elapsed+delta)%cycle;
+      elapsed = (elapsed + advancePlayback(delta)) % cycle;
       paint(elapsed);
       frame = requestAnimationFrame(tick);
     }
@@ -238,6 +257,19 @@
     rebuild();
 
     const controller = {
+      time() { return elapsed % cycle; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (cycle);
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed, false);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { step = Math.max(0, Math.min(scenes.length-1, i)); rebuild(); },
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { if (!paused) return; paused = false; start(); },

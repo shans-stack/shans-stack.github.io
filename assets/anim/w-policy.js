@@ -128,6 +128,32 @@
       paint(reduced.matches ? 5 : elapsed % 7);
     }
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 7;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[index];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const [node, show, hide] of layers) {
         const visible = time >= show && time < hide;
@@ -136,15 +162,17 @@
       }
       for (const {path, packet, length, delay} of signals) {
         const progress = (time - delay) / 1.05;
-        packet.setAttribute('opacity', !reduced.matches && progress >= 0 && progress < 1 ? 1 : 0);
-        if (progress < 0 || progress >= 1) continue;
-        const point = path.getPointAtLength(length * progress);
+        const landed = arrival(time, delay + 1.05);
+        const moving = !reduced.matches && progress >= 0 && progress < 1;
+        packet.setAttribute('opacity', landed ? 0.9 : Number(moving));
+        if (!landed && !moving) continue;
+        const point = path.getPointAtLength(length * Math.min(progress, 1));
         packet.setAttribute('transform', 'translate(' + point.x + ' ' + point.y + ')');
       }
     }
 
     function tick(now) {
-      elapsed += Math.max(0, (now - last) / 1000);
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, Math.max(0, (now - last) / 1000)), settled);
       last = now;
       paint(elapsed % 7);
       frame = requestAnimationFrame(tick);
@@ -162,7 +190,7 @@
     changes.forEach(query => query.addEventListener('change', refresh));
     document.addEventListener('ss-lang', refresh);
     const control = {
-      show(i) { index = Math.max(0, Math.min(scenes.length - 1, i)); elapsed = 0; refresh(); },
+      show(i) { index = Math.max(0, Math.min(scenes.length - 1, i)); elapsed = 0; frameClock.reset(); settled = beats(); refresh(); },
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { if (paused) { paused = false; refresh(); } },
       destroy() {
@@ -173,12 +201,34 @@
         delete host.__anim;
       },
       ratio() { return ratio; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return index; }
     };
     host.__anim = control;
     control.show(0);
     return control;
   }
+
+  const beatScenes = [
+    [
+      [0.38,2.112, "同一策略应用到各文件系统", "Apply a policy to the selected filesystems"]
+    ],
+    [
+      [0.38,1.672, "计划触发并创建恢复点", "The schedule triggers a recovery point"]
+    ],
+    [
+      [0.38,1.672, "相同时间点由适用的计划覆盖", "The applicable schedule covers the shared recovery point"]
+    ],
+    [
+      [0.38,1.672, "保留新快照并轮换最旧快照", "Retain the new snapshot and rotate the oldest one"]
+    ],
+    [
+      [0.38,1.672, "计划把快照副本上传到关联存储桶", "The schedule uploads a snapshot copy to the attached bucket"]
+    ]
+  ];
 
   window.SSAnim = window.SSAnim || {};
   window.SSAnim[id] = {steps: 5, mount};

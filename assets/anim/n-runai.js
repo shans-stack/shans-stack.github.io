@@ -69,7 +69,17 @@ const SCENES = [
   }
 ];
 
+const playbackCues = [
+  [{"s":0,"t":0.78,"label":["工作负载 → 控制平面","Workload → Control plane"]},{"s":0.84,"t":1.62,"label":["控制平面 → Run:ai 调度器","Control plane → Run:ai scheduler"]},{"s":1.68,"t":2.46,"label":["Run:ai 调度器 → GPU 节点","Run:ai scheduler → GPU nodes"]}],
+  [{"s":0,"t":1.12,"label":["项目队列甲、项目队列乙 → 部门队列","Project A, Project B → Department queue"]},{"s":1.18,"t":1.96,"label":["部门队列 → 节点池","Department queue → Node pool"]}],
+  [{"s":0,"t":0.78,"label":["Run:ai 调度器 → 项目额度","Run:ai scheduler → Project quota"]},{"s":0.84,"t":1.62,"label":["项目额度 → 部门额度","Project quota → Dept. quota"]},{"s":1.68,"t":2.46,"label":["部门额度 → 可用 GPU 节点","Dept. quota → Eligible GPU node"]}],
+  [{"s":0,"t":0.78,"label":["GPU 节点池 → Run:ai 调度器","GPU node pool → Run:ai scheduler"]},{"s":0.84,"t":1.62,"label":["Run:ai 调度器 → 项目甲","Run:ai scheduler → Project A"]}],
+  [{"s":0,"t":0.78,"label":["项目甲 → Run:ai 调度器","Project A → Run:ai scheduler"]},{"s":0.99,"t":1.77,"label":["Run:ai 调度器 → 项目乙","Run:ai scheduler → Project B"]}]
+];
+
 function mount(host, options = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const compact = matchMedia("(max-width: 640px)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -190,8 +200,17 @@ function mount(host, options = {}) {
 
 
 
+  function playbackSpec() {
+    const list = playbackCues[index];
+    return list?.length ? {T: finish, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function tick(now) {
-    elapsed += Math.max(0, now - last) / 1000;
+    elapsed = Math.min(finish, elapsed + advancePlayback(Math.max(0, now - last) / 1000));
     last = now;
     paint(elapsed);
     if (elapsed < finish) frame = requestAnimationFrame(tick);
@@ -217,7 +236,7 @@ function mount(host, options = {}) {
 
   function show(step) {
     index = Math.max(0, Math.min(SCENES.length - 1, step));
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     draw();
     run();
   }
@@ -227,6 +246,19 @@ function mount(host, options = {}) {
   reduced.addEventListener("change", run);
   layoutChanged();
   const controller = {
+    time() { return elapsed; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = Math.min(seconds, finish);
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show, ratio, step: () => index,
     pause() { paused = true; cancelAnimationFrame(frame); },
     resume() { if (paused) { paused = false; run(); } },

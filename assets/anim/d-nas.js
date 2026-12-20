@@ -62,7 +62,17 @@
     return [[sx, sy], [mid, sy], [mid, ty], [tx, ty]];
   }
 
+  const playbackCues = [
+    [{"s":0.35,"t":1.64,"label":["NFS 客户端、SMB 客户端 → NSDS 网关","NFS Client, SMB Client → NSDS Gateway"]},{"s":1.7,"t":2.74,"label":["NSDS 网关 → EXAScaler","NSDS Gateway → EXAScaler"]}],
+    [{"s":0.35,"t":1.39,"label":["EXAScaler → NSDS 网关","EXAScaler → NSDS Gateway"]},{"s":1.45,"t":2.49,"label":["NSDS 网关 → 文件客户端","NSDS Gateway → File Client"]}],
+    [{"s":0.35,"t":1.39,"label":["NFS 客户端 → NSDS 网关","NFS Client → NSDS Gateway"]},{"s":1.45,"t":2.49,"label":["NSDS 网关 → NFS 客户端","NSDS Gateway → NFS Client"]}],
+    [{"s":0.35,"t":1.39,"label":["SMB 客户端 → NSDS 网关","SMB Client → NSDS Gateway"]},{"s":1.45,"t":2.45,"label":["EXAScaler → NSDS 网关","EXAScaler → NSDS Gateway"]},{"s":2.45,"t":3.49,"label":["NSDS 网关 → SMB 客户端","NSDS Gateway → SMB Client"]}],
+    [{"s":0.35,"t":1.39,"label":["标准客户端 → NSDS 网关、原生客户端 → EXAScaler","File Client → NSDS Gateway · Native Client → EXAScaler"]},{"s":1.45,"t":2.49,"label":["NSDS 网关 → EXAScaler","NSDS Gateway → EXAScaler"]}]
+  ];
+
   function mount(host, options = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia("(max-width: 640px)");
     const quiet = matchMedia("(prefers-reduced-motion: reduce)");
     const svg = document.createElementNS(ns, "svg");
@@ -80,10 +90,19 @@
       raf = requestAnimationFrame(tick);
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 5.6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
       const delta = Math.max(0, (now - last) / 1000);
       last = now;
-      elapsed = (elapsed + delta) % 5.6;
+      elapsed = (elapsed + advancePlayback(delta)) % 5.6;
       drawFrame(elapsed);
       raf = requestAnimationFrame(tick);
     }
@@ -172,9 +191,22 @@
     }
 
     const control = {
+      time() { return elapsed % 5.6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.6);
+        beatClock.reset();
+        last = performance.now();
+        drawFrame(elapsed);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(index) {
         step = Math.max(0, Math.min(scenes.length - 1, index));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         render();
         run();
       },

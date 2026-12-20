@@ -69,7 +69,20 @@
     }
   ];
 
+  const playbackCues = [
+    [{"s":0,"t":0.66,"label":["EXAScaler 设备 → 存储网络","EXAScaler → Storage network"]},{"s":0.66,"t":1.32,"label":["存储网络 → GPU 训练节点","Storage network → GPU training"]},{"s":1.32,"t":1.98,"label":["GPU 训练节点 → 存储网络","GPU training → Storage network"]},{"s":1.98,"t":2.68,"label":["存储网络 → EXAScaler 设备","Storage network → EXAScaler"]}],
+    [{"s":0,"t":0.66,"label":["文件客户端 → 元数据服务","File client → Metadata service"]},{"s":0.66,"t":1.32,"label":["元数据服务 → 文件客户端","Metadata service → File client"]},{"s":1.32,"t":1.98,"label":["文件客户端 → 对象存储服务","File client → Object storage"]},{"s":1.98,"t":2.64,"label":["对象存储服务 → 存储控制器","Object storage → Storage controller"]},{"s":2.64,"t":3.3,"label":["存储控制器 → 存储介质","Storage controller → Storage media"]},{"s":3.3,"t":3.96,"label":["存储介质 → 存储控制器","Storage media → Storage controller"]},{"s":3.96,"t":4.62,"label":["存储控制器 → 对象存储服务","Storage controller → Object storage"]},{"s":4.62,"t":5.32,"label":["对象存储服务 → 文件客户端","Object storage → File client"]}],
+    [{"s":0,"t":0.66,"label":["EXAScaler → 控制器 A","EXAScaler → Controller A"]},{"s":0.66,"t":1.32,"label":["控制器 A → 双端口 NVMe","Controller A → Dual-port NVMe"]},{"s":1.32,"t":1.98,"label":["EXAScaler → 控制器 B","EXAScaler → Controller B"]},{"s":1.98,"t":2.68,"label":["控制器 B → 双端口 NVMe","Controller B → Dual-port NVMe"]}],
+    null,
+    [{"s":0,"t":0.66,"label":["硬盘扩展柜 → AI200X2","HDD shelf → AI200X2"]},{"s":0.66,"t":1.32,"label":["AI200X2 → 存储网络","AI200X2 → Storage network"]},{"s":1.32,"t":2.02,"label":["存储网络 → 计算节点","Storage network → Compute nodes"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    let scenePeriod = 1;
+    let pairCues = null;
+    const beatClock = window.SS.beatClock();
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     const mobile = matchMedia("(max-width: 640px)");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -179,18 +192,25 @@
       const packet = routes && element("rect", {width: 9, height: 9, rx: 2, class: "packet", visibility: "hidden"});
       const segment = .66;
       const traversal = sequence || edges.map((_, i) => i + 1);
+      scenePeriod = pairs ? focus.length * 1.6 : traversal.length * segment + 1.1;
+      // Each pair is highlighted in turn and stays selected for a full interval.
+      pairCues = pairs ? pairs.map(([from, to], i) => ({
+        s: i * 1.6, t: i * 1.6 + .35,
+        label: [from[1] + " → " + to[1], from[2] + " → " + to[2]]
+      })) : null;
       paint = time => {
         if (pairs) {
           focus.forEach((group, index) => group.forEach(node =>
-            node.classList.toggle("selected", !reduced.matches && index === Math.floor(time / 1.6) % focus.length)));
+            node.classList.toggle("selected", !(reduced.matches && !manualFrame) && index === Math.floor(time / 1.6) % focus.length)));
           return;
         }
         const position = time % (traversal.length * segment + 1.1);
-        const key = traversal[Math.floor(position / segment)];
+        const landed = playbackSpec()?.list.find(beat => Math.abs(position - beat.t) < 1e-6);
+        const key = traversal[landed ? Math.round(landed.s / segment) : Math.floor(position / segment)];
         const edge = edges[Math.abs(key) - 1];
-        const progress = (position % segment) / segment;
-        packet.setAttribute("visibility", !reduced.matches && edge && progress > .06 && progress < .94 ? "visible" : "hidden");
-        if (edge && !reduced.matches) {
+        const progress = landed ? 1 : (position % segment) / segment;
+        packet.setAttribute("visibility", !(reduced.matches && !manualFrame) && edge && (landed || progress > .06 && progress < .94) ? "visible" : "hidden");
+        if (edge && !(reduced.matches && !manualFrame)) {
           const point = edge.line.getPointAtLength(edge.length * (key < 0 ? 1 - progress : progress));
           packet.setAttribute("x", point.x - 4.5);
           packet.setAttribute("y", point.y - 4.5);
@@ -201,8 +221,17 @@
       if (onLayout) onLayout(ratio, narrow);
     }
 
+    function playbackSpec() {
+      const list = pairCues || playbackCues[step];
+      return list?.length ? {T: scenePeriod, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, now - last) / 1000;
+      elapsed += advancePlayback(Math.max(0, now - last) / 1000);
       last = now;
       paint(elapsed);
       frame = requestAnimationFrame(tick);
@@ -224,9 +253,23 @@
     syncMotion();
 
     return {
+      time() { return elapsed % scenePeriod; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (scenePeriod);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(elapsed); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(index) {
         step = index;
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         draw();
         syncMotion();
       },

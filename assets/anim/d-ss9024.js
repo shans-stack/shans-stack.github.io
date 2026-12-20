@@ -5,7 +5,17 @@ const ns='http://www.w3.org/2000/svg';
 const note=['示意，不代表实测数字','Schematic, not measured'];
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 
+const playbackCues = [
+  [{"s":0.2,"t":1.5,"label":["SS9024 → ES400NVX2","SAS Drives → Storage Controllers"]},{"s":1.5,"t":2.84,"label":["ES400NVX2 → 文件客户端","Storage Controllers → File Client"]}],
+  [{"s":0.3,"t":0.34,"label":["查看 SAS 输入输出模块","Highlight SAS I/O Modules"]},{"s":0.85,"t":0.89,"label":["查看 SAS 介质盘位","Highlight SAS Drive Bays"]},{"s":1.4,"t":1.44,"label":["查看供电与散热","Highlight Power and Cooling"]}],
+  [{"s":0.18,"t":1.38,"label":["后端数据到达 SAS 模块 A","Back-End Data Reaches SAS Module A"]},{"s":1.38,"t":1.61,"label":["SAS 路径 A 中断","SAS Path A Goes Down"]},{"s":1.72,"t":2.92,"label":["数据切换至 SAS 模块 B","Data Moves onto the SAS Module B Path"]},{"s":2.92,"t":4.16,"label":["替代路径抵达存储控制器","Alternate Path Reaches the Storage Controller"]}],
+  [{"s":0.65,"t":2.59,"label":["将文件复制到硬盘池","Copy the File to the Disk Pool"]},{"s":3.8,"t":3.84,"label":["清理闪存池中的原副本","Remove the Original Flash-Pool Copy"]}],
+  null
+];
+
 function mount(host,{paused=false,onLayout}={}){
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const viewport=matchMedia('(max-width: 640px)');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   const svg=document.createElementNS(ns,'svg');
@@ -82,8 +92,17 @@ function mount(host,{paused=false,onLayout}={}){
     }
     effects.forEach(effect=>effect(t,still));
   }
+  function playbackSpec() {
+    const list = playbackCues[step];
+    return list?.length ? {T: 5.8, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function frame(now){
-    elapsed+=Math.min(.08,Math.max(0,now-previous)/1000);
+    elapsed+=advancePlayback(Math.min(.08,Math.max(0,now-previous)/1000));
     previous=now;
     draw(elapsed%5.8,false);
     raf=requestAnimationFrame(frame);
@@ -175,7 +194,7 @@ function mount(host,{paused=false,onLayout}={}){
     svg.setAttribute('aria-label',T(scene[0]));
     scene[1]();
     label(svg,xy(36,20),H-18,note,'muted');
-    elapsed=0;
+    (elapsed=0, beatClock.reset());
     draw(motion.matches?4.45:0,motion.matches);
     play();
     onLayout?.(W/H,mobile);
@@ -184,6 +203,19 @@ function mount(host,{paused=false,onLayout}={}){
   motion.addEventListener('change',render);
   document.addEventListener('ss-lang',render);
   const control={
+    time() { return elapsed % 5.8; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = seconds % (5.8);
+      beatClock.reset();
+      previous = performance.now();
+      draw(elapsed % 5.8, false);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i){step=clamp(i,0,scenes.length-1);render()},
     pause(){paused=true;cancelAnimationFrame(raf)},
     resume(){if(paused){paused=false;play()}},

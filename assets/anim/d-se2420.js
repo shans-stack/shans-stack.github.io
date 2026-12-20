@@ -5,7 +5,17 @@ const ns='http://www.w3.org/2000/svg';
 const note=['示意，不代表实测数字','Schematic, not measured'];
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 
+const playbackCues = [
+  [{"s":0,"t":1.2,"label":["文件客户端 → ES400NVX2","File Client → ES400NVX2"]},{"s":1.2,"t":2.4,"label":["ES400NVX2 → QLC 固态盘","ES400NVX2 → QLC SSDs"]},{"s":2.4,"t":3.6,"label":["QLC 固态盘 → ES400NVX2","QLC SSDs → ES400NVX2"]},{"s":3.6,"t":4.84,"label":["ES400NVX2 → 文件客户端","ES400NVX2 → File Client"]}],
+  [{"s":0.15,"t":1.59,"label":["SE2420 的两块输入输出模块与 U.2 盘位","The two SE2420 I/O modules and its U.2 bays"]}],
+  [{"s":0,"t":1.49,"label":["ES400NVX2 → QLC 固态盘","ES400NVX2 → QLC SSDs"]},{"s":2.05,"t":3.54,"label":["QLC 固态盘 → ES400NVX2","QLC SSDs → ES400NVX2"]}],
+  [{"s":1.05,"t":2.26,"label":["EXAScaler 客户端 → ES400NVX2","Data Compression → Storage Controller"]},{"s":2.27,"t":3.51,"label":["ES400NVX2 → QLC 固态盘","Storage Controller → QLC SSDs"]}],
+  null
+];
+
 function mount(host,{paused=false,onLayout}={}){
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const viewport=matchMedia('(max-width: 640px)');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   const svg=document.createElementNS(ns,'svg');
@@ -82,8 +92,17 @@ function mount(host,{paused=false,onLayout}={}){
     }
     effects.forEach(effect=>effect(t,still));
   }
+  function playbackSpec() {
+    const list = playbackCues[step];
+    return list?.length ? {T: 5.8, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function frame(now){
-    elapsed+=Math.min(.08,Math.max(0,now-previous)/1000);
+    elapsed+=advancePlayback(Math.min(.08,Math.max(0,now-previous)/1000));
     previous=now;
     draw(elapsed%5.8,false);
     raf=requestAnimationFrame(frame);
@@ -173,7 +192,7 @@ function mount(host,{paused=false,onLayout}={}){
     svg.setAttribute('aria-label',T(scene[0]));
     scene[1]();
     label(svg,xy(36,20),H-18,note,'muted');
-    elapsed=0;
+    (elapsed=0, beatClock.reset());
     draw(motion.matches?4.45:0,motion.matches);
     play();
     onLayout?.(W/H,mobile);
@@ -182,6 +201,19 @@ function mount(host,{paused=false,onLayout}={}){
   motion.addEventListener('change',render);
   document.addEventListener('ss-lang',render);
   const control={
+    time() { return elapsed % 5.8; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = seconds % (5.8);
+      beatClock.reset();
+      previous = performance.now();
+      draw(elapsed % 5.8, false);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i){step=clamp(i,0,scenes.length-1);render()},
     pause(){paused=true;cancelAnimationFrame(raf)},
     resume(){if(paused){paused=false;play()}},

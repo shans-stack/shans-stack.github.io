@@ -105,7 +105,18 @@ const scenes = [
 const SIZE = [[900, 350], [360, 410]];
 let serial = 0;
 
+const playbackCues = [
+  [{"s":0.26,"t":1.155,"label":["根目录 → 子目录","Root directory → Subdirectory"]},{"s":1.16,"t":2.27,"label":["子目录 → 文件条目","Subdirectory → File entry"]}],
+  [{"s":0.27,"t":1.1,"label":["客户端 → 元数据服务","Client → Metadata service"]},{"s":1.13,"t":1.97,"label":["查询与布局响应 → 客户端","Lookup and layout reply → Client"]},{"s":2.13,"t":3.17,"label":["数据节点 → 待查询布局","Data node → Needs layout"]}],
+  [{"s":0.28,"t":1.25,"label":["重命名请求 → 目录条目","Rename request → Directory entry"]},{"s":1.38,"t":2.3,"label":["目录条目 → 持久化日志","Directory entry → Persistent journal"]}],
+  [{"s":0.33,"t":2.78,"label":["单个大文件、多个小文件 → 元数据服务","One large file, Many small files → Metadata"]}],
+  [{"s":0.35,"t":2.81,"label":["目录 /train → 活跃服务 A、目录 /eval → 活跃服务 B","Directory /train → Active server A · Directory /eval → Active server B"]}],
+  [{"s":0.17,"t":0.86,"label":["客户端 → 原活跃实例","Client → Original active"]},{"s":1,"t":1.04,"label":["不可用","Unavailable"]},{"s":1.21,"t":2.18,"label":["持久化日志 → 备用实例","Persistent journal → Standby"]},{"s":2.28,"t":3.33,"label":["客户端 → 备用实例","Client → Standby"]}]
+];
+
 function mount(host, opts = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const screen = matchMedia('(max-width: 640px)');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -124,8 +135,17 @@ function mount(host, opts = {}) {
     last = null;
   }
 
+  function playbackSpec() {
+    const list = playbackCues[current];
+    return list?.length ? {T: duration / 1000, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+  }
+
   function play(now) {
-    elapsed += last === null ? 0 : Math.max(0, now - last);
+    elapsed += advancePlayback(last === null ? 0 : Math.max(0, now - last));
     last = now;
     paint(elapsed % duration, true);
     frame = requestAnimationFrame(play);
@@ -137,7 +157,7 @@ function mount(host, opts = {}) {
 
   function build() {
     stop();
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     const mobile = screen.matches;
     const [width, height] = SIZE[+mobile];
     const use = pair => pair[+mobile];
@@ -231,6 +251,19 @@ function mount(host, opts = {}) {
   }
 
   const ctl = {
+    time() { return (elapsed / 1000) % (duration / 1000); },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = (seconds % (duration / 1000)) * 1000;
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed % duration, true);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) { current = Math.max(0, Math.min(scenes.length - 1, i)); build(); },
     pause() { paused = true; stop(); },
     resume() { paused = false; run(); },

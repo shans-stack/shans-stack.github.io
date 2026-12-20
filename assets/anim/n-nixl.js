@@ -17,6 +17,27 @@
     const svg = svgElement(host, 'svg', { class: id + '-scene', role: 'img' });
     let step = 0, raf = 0, elapsed = 0, last = 0, width, height, motion;
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 4.9;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      svg.querySelectorAll('.' + id + '-ready').forEach(el => el.classList.remove(id + '-ready'));
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const { path, token, length, target, start, duration } of motion) {
         const progress = (time - start) / duration;
@@ -30,7 +51,7 @@
     function tick(now) {
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
       last = now;
-      elapsed += dt;
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, dt), settled);
       const cycle = 4.9;
       if (elapsed >= cycle) {
         elapsed %= cycle;
@@ -123,6 +144,8 @@
       label(svg, width / 2, height - 19, '示意，不代表实测数字|Schematic, not measured', 'detail');
       if (onLayout) onLayout(width / height, mobile);
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(reduced.matches ? 4.5 : 0);
       run();
     }
@@ -145,6 +168,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return step; }
     };
     host.__anim = control;
@@ -217,6 +244,27 @@
         connect('cache', 'decode', { start: 1.96 });
       }
     }
+  ];
+
+  const beatScenes = [
+    [
+      [0.34,1.992, "注意力状态从预填充交给解码", "Attention state moves from prefill to decode"]
+    ],
+    [
+      [0.34,1.232, "源端和目标端注册可传输内存", "Source and target register transferable memory"]
+    ],
+    [
+      [0.38,2.012, "两端代理交换并记录端点元数据", "The agents exchange and store endpoint metadata"]
+    ],
+    [
+      [0.44,1.52, "源代理提交传输", "The source agent submits the transfer"],
+      [1.54,3.032, "KV 写入目标端已注册的缓冲区", "KV lands in a registered destination buffer"]
+    ],
+    [
+      [0.3,1.06, "传输发出完成通知", "The transfer reports completion"],
+      [1.08,1.88, "目标缓存变为可读", "The destination cache becomes readable"],
+      [1.9,2.852, "解码读缓存开始生成", "Decode reads the cache and generates tokens"]
+    ]
   ];
 
   window.SSAnim = window.SSAnim || {};

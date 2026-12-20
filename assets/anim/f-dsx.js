@@ -83,7 +83,19 @@
     }
   ];
 
+  const playbackCues = [
+    [{"s":0,"t":0.83,"label":["物理基础设施 → 运营软件","Physical Infrastructure → Operations Software"]},{"s":0.88,"t":1.71,"label":["运营软件 → GPU 云服务","Operations Software → GPU Cloud Services"]}],
+    [{"s":0,"t":0.83,"label":["裸金属控制器 → 物理节点","Bare-Metal Controller → Physical Nodes"]},{"s":0.88,"t":2.41,"label":["物理节点、运行时配方 → GPU 集群","Physical Nodes, Runtime Recipe → GPU Cluster"]}],
+    [{"s":0,"t":0.83,"label":["健康监测 → 隔离与修复","Health Monitoring → Quarantine & Repair"]},{"s":0.88,"t":1.71,"label":["隔离与修复 → 就绪复测","Quarantine & Repair → Readiness Retest"]},{"s":1.76,"t":2.59,"label":["就绪复测 → 恢复调度","Readiness Retest → Scheduling Restored"]}],
+    [{"s":0,"t":1.95,"label":["任务由 GPU 调度器安排到节点，在线请求由推理路由分派给实例","GPU scheduling places jobs on nodes, and inference routing sends live requests to replicas"]}],
+    [{"s":0,"t":0.83,"label":["租户服务目录 → 云控制平面","Tenant Service Catalog → Cloud Control Plane"]},{"s":0.88,"t":1.71,"label":["云控制平面 → 裸金属","Cloud Control Plane → Bare Metal"]},{"s":3.4,"t":4.23,"label":["租户服务目录 → 云控制平面","Tenant Service Catalog → Cloud Control Plane"]},{"s":4.28,"t":5.11,"label":["云控制平面 → GPU 调度","Cloud Control Plane → GPU Scheduling"]},{"s":6.8,"t":7.63,"label":["租户服务目录 → 云控制平面","Tenant Service Catalog → Cloud Control Plane"]},{"s":7.68,"t":8.51,"label":["云控制平面 → 推理服务","Cloud Control Plane → Model Serving"]}],
+    [{"s":0,"t":0.83,"label":["目录模板 → 多集群控制平面","Catalog Template → Multicluster Control Plane"]},{"s":0.88,"t":1.96,"label":["多集群控制平面 → 受管集群 A、受管集群 B","Multicluster Control Plane → Cluster A, Cluster B"]}],
+    [{"s":0,"t":0.25,"label":["运营软件组合","Operations Portfolio"]},{"s":0.85,"t":1.1,"label":["GPU 编排平台","GPU Orchestration Platform"]},{"s":1.7,"t":1.95,"label":["运维组件","Operations Components"]},{"s":2.55,"t":2.8,"label":["托管集群组件","Managed Cluster Components"]}]
+  ];
+
   function mount(host, { onLayout, paused = false } = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'f-dsx-scene');
     svg.setAttribute('role', 'img');
@@ -187,23 +199,36 @@
       play();
     }
 
-    function tick(now) {
-      elapsed += Math.min(80, Math.max(0, now - last));
-      last = now;
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: scenes[step].oneService ? 10.2 : 3.4, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
+    function paintFrame() {
       const time = elapsed % 3400;
       const service = Math.floor(elapsed / 3400) % 3 + 1;
       for (const [i, { marker, path, length, start }] of tracks.entries()) {
         const progress = (time - start) / 790;
         const selected = !scenes[step].oneService || i === 0 || i === service;
-        const visible = selected && progress > 0 && progress < 1;
+        const visible = selected && progress > 0 && progress <= 1.16;
         marker.setAttribute('visibility', visible ? 'visible' : 'hidden');
         if (visible) {
-          const { x, y } = path.getPointAtLength(progress * length);
+          const { x, y } = path.getPointAtLength(Math.min(1, progress) * length);
           marker.setAttribute('transform', `translate(${x} ${y})`);
-          marker.style.opacity = Math.min(1, progress * 9, (1 - progress) * 9);
+          marker.style.opacity = progress >= 1 ? .85 : Math.min(1, progress * 9, (1 - progress) * 9);
         }
       }
       rows.forEach((row, i) => row.classList.toggle('f-dsx-current', i === Math.floor(time / 850)));
+    }
+
+    function tick(now) {
+      elapsed += advancePlayback(Math.min(80, Math.max(0, now - last)));
+      last = now;
+      paintFrame();
       frame = requestAnimationFrame(tick);
     }
 
@@ -218,9 +243,22 @@
     reduced.addEventListener('change', rebuild);
     document.addEventListener('ss-lang', rebuild);
     const controller = {
+      time() { return (elapsed / 1000) % (scenes[step].oneService ? 10.2 : 3.4); },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (seconds % (scenes[step].oneService ? 10.2 : 3.4)) * 1000;
+        beatClock.reset();
+        last = performance.now();
+        paintFrame();
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         step = Math.max(0, Math.min(scenes.length - 1, i));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         rebuild();
       },
       pause() {

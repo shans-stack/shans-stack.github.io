@@ -10,7 +10,18 @@
     ['时间片副本共享实例，Pod 无固定份额', 'Shared instance · no fixed share per Pod']
   ];
 
+  const playbackCues = [
+    [{"s":0.2,"t":0.94,"label":["任务独占物理 GPU","Job Uses the Whole Physical GPU"]}],
+    [{"s":0.2,"t":0.94,"label":["任务进入各自的 MIG 实例","Jobs Enter Separate MIG Instances"]}],
+    null,
+    [{"s":0.8,"t":0.85,"label":["故障影响实例或共享设备","Fault Affects the Instance or Shared Device"]}],
+    null
+  ];
+
   function mount(host, options = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const mobile = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const size = () => mobile.matches ? [350, 444] : [880, 338];
@@ -206,7 +217,7 @@
     }
 
     function render(time) {
-      const still = reduced.matches;
+      const still = (reduced.matches && !manualFrame);
       for (const {path, length, packet, offset} of packets) {
         const phase = current === 2 || current === 4 ? time % 1.6 : time;
         const p = Math.max(0, Math.min(1, (phase - offset) / .7));
@@ -226,8 +237,17 @@
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 3.2, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed = (elapsed + Math.max(0, now - last) / 1000) % 3.2;
+      elapsed = (elapsed + advancePlayback(Math.max(0, now - last) / 1000)) % 3.2;
       last = now;
       render(elapsed);
       frame = requestAnimationFrame(tick);
@@ -247,9 +267,23 @@
     }
 
     const api = {
+      time() { return elapsed % 3.2; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (3.2);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { render(elapsed); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         current = Math.max(0, Math.min(captions.length - 1, i));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         rebuild();
       },
       pause() {

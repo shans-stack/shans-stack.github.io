@@ -3,7 +3,18 @@
   const sizes = [[780, 306], [360, 385]];
   const title = ["AI Data Platform", "AI Data Platform"];
 
+  const playbackCues = [
+    [{"s":0.5,"t":1.19,"label":["源文件 → 准备与检索","Source Files → Prepare & Retrieve"]},{"s":1.6,"t":2.29,"label":["数据平台 → 检索上下文","Prepare & Retrieve → Retrieved Context"]}],
+    null,
+    [{"s":0.5,"t":1.19,"label":["原始文件 → 内容提取","Source Files → Extraction"]},{"s":1.6,"t":2.29,"label":["内容提取 → 向量嵌入","Extraction → Embeddings"]},{"s":2.7,"t":3.39,"label":["向量嵌入 → 检索索引","Embeddings → Search Index"]}],
+    [{"s":0.25,"t":1.15,"label":["问题 → 检索与重排","Question → Retrieve & Rerank"]},{"s":1.15,"t":2.09,"label":["检索索引 → 检索与重排","Search Index → Retrieve & Rerank"]},{"s":2.35,"t":3.29,"label":["检索与重排 → 模型推理","Retrieve & Rerank → Model Inference"]}],
+    [{"s":0.25,"t":0.94,"label":["数据摄取 → 检索索引","New Content → Search Index"]},{"s":1.34,"t":2.1,"label":["问答应用 → 检索索引","Q&A App → Search Index"]},{"s":2.15,"t":2.91,"label":["检索索引 → 问答应用","Search Index → Q&A App"]},{"s":3.19,"t":3.95,"label":["研究智能体 → 检索索引","Research Agent → Search Index"]},{"s":4,"t":4.76,"label":["检索索引 → 研究智能体","Search Index → Research Agent"]}]
+  ];
+
   function mount(host, {onLayout} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const layout = matchMedia('(max-width: 640px)');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -70,7 +81,8 @@
         const p = (phase - start) / duration;
         const point = path.getPointAtLength(length * Math.max(0, Math.min(1, p)));
         block.setAttribute('transform', 'translate(' + point.x + ' ' + point.y + ')');
-        block.setAttribute('opacity', still ? 0 : Math.max(0, Math.min(1, p * 8, (1 - p) * 8)));
+        const landed = p >= 1 && (p - 1) * duration <= .12;
+        block.setAttribute('opacity', still ? 0 : landed ? .85 : Math.max(0, Math.min(1, p * 8, (1 - p) * 8)));
       });
     }
 
@@ -88,11 +100,20 @@
     }
 
     function paint() {
-      for (const effect of effects) effect(time % 5.4, motion.matches);
+      for (const effect of effects) effect(time % 5.4, (motion.matches && !manualFrame));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 5.4, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(time, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
-      time += Math.max(0, Math.min(0.05, (now - last) / 1000));
+      time += advancePlayback(Math.max(0, Math.min(0.05, (now - last) / 1000)));
       last = now;
       paint();
       raf = requestAnimationFrame(tick);
@@ -194,9 +215,23 @@
     resize();
     start();
     const controls = {
+      time() { return time % 5.4; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        time = seconds % (5.4);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         current = Math.max(0, Math.min(i, scenes.length - 1));
-        time = 0;
+        (time = 0, beatClock.reset());
         draw();
         start();
       },

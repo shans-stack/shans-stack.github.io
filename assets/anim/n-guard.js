@@ -70,7 +70,17 @@ const SCENES = [
   }
 ];
 
+const playbackCues = [
+  [{"s":0,"t":0.78,"label":["用户消息 → 输入护栏","User message → Input rail"]},{"s":0.84,"t":2.31,"label":["输入护栏 → 继续处理、拒绝消息","Input rail → Continue, Reject"]}],
+  [{"s":0,"t":0.78,"label":["会话状态 → 对话护栏","Dialog state → Dialog rail"]},{"s":0.84,"t":2.31,"label":["对话护栏 → 预设回复、模型调用","Dialog rail → Preset response, Model call"]}],
+  [{"s":0,"t":0.78,"label":["检索结果 → 检索护栏","Retrieved chunks → Retrieval rail"]},{"s":0.84,"t":2.31,"label":["检索护栏 → 加入提示、移除片段","Retrieval rail → Include in prompt, Remove chunk"]}],
+  [{"s":0,"t":0.78,"label":["执行护栏 → 自定义动作","Execution rail → Custom action"]},{"s":0.84,"t":1.62,"label":["自定义动作 → 执行护栏","Custom action → Execution rail"]},{"s":1.68,"t":2.46,"label":["执行护栏 → 应用流程","Execution rail → App flow"]}],
+  [{"s":0,"t":0.78,"label":["候选回复 → 输出护栏","Candidate reply → Output rail"]},{"s":0.84,"t":2.31,"label":["输出护栏 → 返回回复、拦截并替换","Output rail → Return reply, Block and replace"]}]
+];
+
 function mount(host, options = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const compact = matchMedia("(max-width: 640px)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -210,8 +220,17 @@ function mount(host, options = {}) {
 
 
 
+  function playbackSpec() {
+    const list = playbackCues[index];
+    return list?.length ? {T: finish, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function tick(now) {
-    elapsed += Math.max(0, now - last) / 1000;
+    elapsed = Math.min(finish, elapsed + advancePlayback(Math.max(0, now - last) / 1000));
     last = now;
     paint(elapsed);
     if (elapsed < finish) frame = requestAnimationFrame(tick);
@@ -237,7 +256,7 @@ function mount(host, options = {}) {
 
   function show(step) {
     index = Math.max(0, Math.min(SCENES.length - 1, step));
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     draw();
     run();
   }
@@ -247,6 +266,19 @@ function mount(host, options = {}) {
   reduced.addEventListener("change", run);
   layoutChanged();
   const controller = {
+    time() { return elapsed; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = Math.min(seconds, finish);
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show, ratio, step: () => index,
     pause() { paused = true; cancelAnimationFrame(frame); },
     resume() { if (paused) { paused = false; run(); } },

@@ -3,7 +3,18 @@
   const sizes = [[780, 306], [360, 385]];
   const title = ["GB300 NVL72", "GB300 NVL72"];
 
+  const playbackCues = [
+    [{"s":0.4,"t":2.79,"label":["查看GB300 NVL72","Highlight GB300 NVL72"]}],
+    [{"s":0.42,"t":1.66,"label":["Grace CPU → 2 × Blackwell Ultra","Grace CPU → 2 × Blackwell Ultra"]},{"s":2.28,"t":2.945,"label":["查看ConnectX-8","Highlight ConnectX-8"]},{"s":3.55,"t":4.215,"label":["查看BlueField-3","Highlight BlueField-3"]}],
+    [{"s":1.35,"t":2.29,"label":["NVLink 交换 → 计算托盘 B","9 Switch Trays → Compute Tray B"]}],
+    [{"s":0.35,"t":1.035,"label":["托盘 A → NVLink 5","Tray A → NVLink 5"]},{"s":1.04,"t":1.76,"label":["NVLink 5 → 托盘 B","NVLink 5 → Tray B"]},{"s":2.5,"t":3.185,"label":["机柜 A → 计算网络","Rack A → Cluster Fabric"]},{"s":3.19,"t":3.91,"label":["计算网络 → 机柜 B","Cluster Fabric → Rack B"]}],
+    [{"s":0.25,"t":0.75,"label":["查看Blackwell","Highlight Blackwell"]}]
+  ];
+
   function mount(host, {onLayout} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const layout = matchMedia('(max-width: 640px)');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -63,7 +74,8 @@
         const p = (phase - start) / duration;
         const point = path.getPointAtLength(length * Math.max(0, Math.min(1, p)));
         block.setAttribute('transform', 'translate(' + point.x + ' ' + point.y + ')');
-        block.setAttribute('opacity', still ? 0 : Math.max(0, Math.min(1, p * 8, (1 - p) * 8)));
+        const landed = p >= 1 && (p - 1) * duration <= .12;
+        block.setAttribute('opacity', still ? 0 : landed ? .85 : Math.max(0, Math.min(1, p * 8, (1 - p) * 8)));
       });
     }
 
@@ -81,11 +93,20 @@
     }
 
     function paint() {
-      for (const effect of effects) effect(time % 5.4, motion.matches);
+      for (const effect of effects) effect(time % 5.4, (motion.matches && !manualFrame));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 5.4, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(time, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
-      time += Math.max(0, Math.min(0.05, (now - last) / 1000));
+      time += advancePlayback(Math.max(0, Math.min(0.05, (now - last) / 1000)));
       last = now;
       paint();
       raf = requestAnimationFrame(tick);
@@ -217,9 +238,23 @@
     resize();
     start();
     const controls = {
+      time() { return time % 5.4; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        time = seconds % (5.4);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         current = Math.max(0, Math.min(i, scenes.length - 1));
-        time = 0;
+        (time = 0, beatClock.reset());
         draw();
         start();
       },

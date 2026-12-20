@@ -148,6 +148,32 @@
       opts.onLayout?.(ratio, mobile);
     }
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 7;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) {
       tracks.forEach(({times, reverse, path, length, packets}) => {
         times.forEach((start, i) => {
@@ -156,7 +182,7 @@
           const p = clamp(progress);
           const point = path.getPointAtLength(length * (reverse ? 1 - p : p));
           packet.setAttribute('transform', `translate(${point.x} ${point.y})`);
-          packet.setAttribute('opacity', Math.min(clamp(progress * 9), clamp((1.14 - progress) * 8)));
+          packet.setAttribute('opacity', arrival(time, start + duration) ? 0.9 : Math.min(clamp(progress * 9), clamp((1.14 - progress) * 8)));
         });
       });
       cards.forEach(({group, status, detail, result, tone, readyAt}) => {
@@ -171,7 +197,7 @@
     }
 
     function tick(now) {
-      elapsed += Math.max(0, now - previous) / 1000;
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, Math.max(0, now - previous) / 1000), settled);
       previous = now;
       paint(elapsed % cycle);
       frame = requestAnimationFrame(tick);
@@ -195,6 +221,8 @@
       show(i) {
         step = Math.max(0, Math.min(scenes.length - 1, i));
         elapsed = 0;
+        frameClock.reset();
+        settled = beats();
         redraw();
       },
       pause() { paused = true; cancelAnimationFrame(frame); },
@@ -206,6 +234,10 @@
         delete host.__anim;
       },
       ratio: () => ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => step
     };
     events.forEach(([target, event]) => target.addEventListener(event, redraw));
@@ -213,6 +245,30 @@
     host.__anim = controls;
     return controls;
   }
+
+  const beatScenes = [
+    [
+      [0.44,1.432, "运行镜像加入工作空间配置", "The runtime image is included in the workspace profile"],
+      [1.6,2.572, "GPU 选项加入可复用的工作空间配置", "GPU options complete the reusable workspace profile"]
+    ],
+    [
+      [0.44,1.432, "项目申请进入资源分配", "The project request enters resource allocation"],
+      [1.84,2.832, "工作空间获得所选 GPU 容量", "The workspace receives GPU capacity"]
+    ],
+    [
+      [0.4,1.372, "连接到运行中的会话", "Connect to the active session"],
+      [1.64,2.632, "会话将文件写入工作卷", "The session saves files to the work volume"],
+      [3.34,4.332, "开发工具继续向会话提交操作", "The development tool sends more work to the session"],
+      [4.58,5.572, "会话将后续工作文件保存到卷", "The session saves more work files to the volume"]
+    ],
+    [
+      [0.68,1.672, "停止会话后返回 GPU 容量", "Stopping the session returns GPU capacity"]
+    ],
+    [
+      [0.44,1.432, "GPU 容量重新分配给新会话", "GPU capacity is allocated to the new session"],
+      [1.74,2.732, "新会话挂载持久工作卷", "The new session mounts the persistent work volume"]
+    ]
+  ];
 
   window.SSAnim = window.SSAnim || {};
   window.SSAnim[id] = {steps: 5, mount};

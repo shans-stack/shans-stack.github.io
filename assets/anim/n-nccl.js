@@ -23,11 +23,37 @@
     let step = 0, width, height, elapsed, last, frame = 0, layers;
     host.classList.add(cls('host'));
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 6;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const show of layers) show(time);
     }
     function tick(now) {
-      elapsed = (elapsed + Math.min(0.05, Math.max(0, (now - last) / 1000))) % cycle;
+      elapsed = (elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.05, Math.max(0, (now - last) / 1000)), settled)) % cycle;
       last = now;
       paint(elapsed);
       frame = requestAnimationFrame(tick);
@@ -107,7 +133,7 @@
         if (letter) labelAt(marker, 0, 0, letter, 'letter');
         layers.push(time => {
           const progress = (time - start) / duration;
-          marker.style.opacity = Math.max(0, Math.min(1, progress * 12, (1 - progress) * 12));
+          marker.style.opacity = arrival(time, start + duration) ? 0.9 : Math.max(0, Math.min(1, progress * 12, (1 - progress) * 12));
           const point = line.getPointAtLength(length * Math.max(0, Math.min(1, progress)));
           marker.setAttribute('transform', `translate(${point.x} ${point.y})`);
         });
@@ -130,6 +156,8 @@
       scenes[step].draw({ p, mobile, box, outline, label, reveal, link, travel, chain });
       labelAt(svg, width / 2, height - 15, '示意，不代表实测数字|Schematic, not measured', 'detail');
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(reduce.matches ? 5.7 : elapsed);
       if (onLayout) onLayout(width / height, mobile);
       run();
@@ -150,6 +178,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return step; }
     };
     host.__anim = control;
@@ -231,6 +263,28 @@
         chain([compute, reduce, update], { at: 1.3 });
       }
     }
+  ];
+
+  const beatScenes = [
+    [
+      [0.64,1.332, "通信器为参与 GPU 分配秩", "The communicator assigns ranks to participating GPUs"]
+    ],
+    [
+      [1.08,1.132, "参与方得到相同的归约结果", "Participants receive the same reduced result"]
+    ],
+    [
+      [1.08,1.132, "各秩保存各自归约后的分片", "Each rank keeps its reduced shard"],
+      [1.44,2.792, "交换分片后各秩得到完整结果", "Ranks exchange shards to form the full result"]
+    ],
+    [
+      [0.38,1.072, "建立参与者之间的通信路径", "Communication paths are established between participants"],
+      [1.34,4.212, "数据沿节点内和节点间路径流转", "Data travels along the intra-node and inter-node paths"]
+    ],
+    [
+      [0.34,1.032, "计算流产生梯度", "The compute stream produces gradients"],
+      [1.3,1.99, "梯度交给集合通信", "Gradients enter the collective"],
+      [2.02,2.712, "计算流读取集合通信结果", "The compute stream consumes the result"]
+    ]
   ];
 
   window.SSAnim = window.SSAnim || {};

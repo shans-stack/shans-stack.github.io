@@ -49,7 +49,18 @@
     return {width, height, boxes: positions.map(([x,y], i) => ({x,y,w:widths[i],h}))};
   }
 
+  const playbackCues = [
+    [{"s":0,"t":1.04,"label":["Kubernetes → CSI 插件","Kubernetes → CSI Plugin"]},{"s":1.08,"t":2.12,"label":["CSI 插件 → 文件系统","CSI Plugin → Filesystem"]}],
+    [{"s":0,"t":0.775,"label":["PVC → CSI provisioner","PVC → CSI Provisioner"]},{"s":0.8,"t":1.84,"label":["CSI provisioner → WEKA CSI 驱动","CSI Provisioner → WEKA CSI Driver"]}],
+    [{"s":0,"t":0.65,"label":["CSI provisioner → WEKA CSI 驱动","CSI Provisioner → WEKA CSI Driver"]},{"s":0.65,"t":1.3,"label":["WEKA CSI 驱动 → 后端目录","WEKA CSI Driver → Backing Directory"]},{"s":1.3,"t":1.95,"label":["后端目录 → WEKA CSI 驱动","Backing Directory → WEKA CSI Driver"]},{"s":1.95,"t":2.6,"label":["WEKA CSI 驱动 → CSI provisioner","WEKA CSI Driver → CSI Provisioner"]},{"s":2.6,"t":3.49,"label":["CSI provisioner → PV","CSI Provisioner → PV"]},{"s":4,"t":4.04,"label":["控制面已绑定","Bound by control plane"]}],
+    [{"s":0,"t":0,"label":["卷配置 · 无文件流量","Provisioning Only"]},{"s":0,"t":1,"label":["Pod → 工作节点客户端","Pod → Worker Client"]},{"s":1,"t":2.04,"label":["工作节点客户端 → 后端卷","Worker Client → Backing Volume"]}],
+    null
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const ns = 'http://www.w3.org/2000/svg';
     const mq = matchMedia('(max-width: 640px)');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -106,13 +117,14 @@
     function render(time) {
       routes.forEach(({trace, arrow, packet, length, start, end}) => {
         const active = start <= time && time < end;
-        const done = time >= end && (!alternatives || motion.matches || time < end+.35);
+        const done = time >= end && (!alternatives || (motion.matches && !manualFrame) || time < end+.35);
         trace.classList.toggle(cls('done'), done || active);
         arrow.classList.toggle(cls('done'), done || active);
         if (!packet) return;
-        packet.style.opacity = active ? 1 : 0;
-        if (active) {
-          const p = trace.getPointAtLength(length * (time-start)/(end-start));
+        const landed = time >= end && time <= end + .12;
+        packet.style.opacity = active || landed ? 1 : 0;
+        if (active || landed) {
+          const p = trace.getPointAtLength(length * Math.min(1, (time-start)/(end-start)));
           packet.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ')');
         }
       });
@@ -132,8 +144,17 @@
       });
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: period, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function loop(now) {
-      elapsed += Math.min(.08, Math.max(0, (now-last)/1000));
+      elapsed += advancePlayback(Math.min(.08, Math.max(0, (now-last)/1000)));
       last = now;
       render(elapsed % period);
       raf = requestAnimationFrame(loop);
@@ -191,7 +212,7 @@
       ]));
       el('text', {x:w/2,y:h-19,class:cls('note')}).textContent = note;
       period = scene.period || Math.max(...routes.map(route => route.end)) + 1.15;
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       render(motion.matches ? period-.1 : 0);
       if (opts.onLayout) opts.onLayout(width/height, mobile);
       start();
@@ -201,6 +222,20 @@
     motion.addEventListener('change', build);
     document.addEventListener('ss-lang', build);
     const ctrl = {
+      time() { return elapsed % period; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (period);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { render(elapsed % period); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { step = Math.max(0, Math.min(scenes.length-1, i)); build(); },
       pause() { paused = true; cancelAnimationFrame(raf); },
       resume() { if (paused) { paused = false; start(); } },

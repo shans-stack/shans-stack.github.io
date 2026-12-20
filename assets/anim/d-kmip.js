@@ -62,7 +62,17 @@
     return [[sx, sy], [mid, sy], [mid, ty], [tx, ty]];
   }
 
+  const playbackCues = [
+    [{"s":0.35,"t":1.39,"label":["SFA 控制器 → 盘内加密引擎","SFA Controller → On-Drive Engine"]},{"s":1.45,"t":2.49,"label":["盘内加密引擎 → 盘内介质","On-Drive Engine → Drive Media"]}],
+    [{"s":0.35,"t":1.39,"label":["SFA 控制器 → 自加密盘","SFA Controller → Self-Encrypting Drive"]}],
+    [{"s":0.35,"t":1.39,"label":["KMIP 服务 → SFA 控制器","KMIP Service → SFA Controller"]},{"s":1.45,"t":2.49,"label":["SFA 控制器 → 自加密盘","SFA Controller → Self-Encrypting Drive"]}],
+    [{"s":0.35,"t":1.39,"label":["盘内介质 → 盘内解密","Drive Media → Drive Decryption"]},{"s":1.45,"t":2.49,"label":["盘内解密 → SFA 控制器","Drive Decryption → SFA Controller"]}],
+    [{"s":0.35,"t":1.39,"label":["外部备份 → SFA 控制器","External Backup → SFA Controller"]},{"s":1.5,"t":2.54,"label":["SFA 控制器 → 自加密盘","SFA Controller → Self-Encrypting Drive"]}]
+  ];
+
   function mount(host, options = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia("(max-width: 640px)");
     const quiet = matchMedia("(prefers-reduced-motion: reduce)");
     const svg = document.createElementNS(ns, "svg");
@@ -80,10 +90,19 @@
       raf = requestAnimationFrame(tick);
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 5.6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
       const delta = Math.max(0, (now - last) / 1000);
       last = now;
-      elapsed = (elapsed + delta) % 5.6;
+      elapsed = (elapsed + advancePlayback(delta)) % 5.6;
       drawFrame(elapsed);
       raf = requestAnimationFrame(tick);
     }
@@ -172,9 +191,22 @@
     }
 
     const control = {
+      time() { return elapsed % 5.6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.6);
+        beatClock.reset();
+        last = performance.now();
+        drawFrame(elapsed);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(index) {
         step = Math.max(0, Math.min(scenes.length - 1, index));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         render();
         run();
       },

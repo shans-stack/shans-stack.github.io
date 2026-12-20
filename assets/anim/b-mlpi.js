@@ -35,7 +35,18 @@
     ])
   ];
 
+  const playbackCues = [
+    [{"s":0.35,"t":1.86,"label":["模型与查询 → 被测系统 → 记录结果","Model and queries → System under test → Recorded results"]}],
+    [{"s":0.652,"t":3.93,"label":["准确率运行、记录请求时序和预测结果","Performance run · Record query timings and predictions"]}],
+    [{"s":0.616,"t":3.318,"label":["合计测量窗口内完成的样本","Count samples completed in the window"]}],
+    [{"s":0.58,"t":1.986,"label":["查询 A、玫瑰色表示时延超出门槛","Query A · Rose marks a latency limit breach"]},{"s":2.092,"t":4.074,"label":["玫瑰色表示时延超出门槛","Rose marks a latency limit breach"]}],
+    [{"s":0.544,"t":3.822,"label":["查询 A","Query A"]}],
+    [{"s":0.55,"t":0.84,"label":["轮次与模型","Round and model"]},{"s":1.17,"t":1.46,"label":["质量档","Quality target"]},{"s":1.79,"t":2.08,"label":["场景","Scenario"]},{"s":2.41,"t":2.7,"label":["成绩口径","Scenario"]}]
+  ];
+
   function mount(host, { onLayout, paused = false } = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -92,7 +103,8 @@
           const p = track.getPointAtLength(length * clamp(progress));
           packet.setAttribute('x', p.x - 4.5);
           packet.setAttribute('y', p.y - 4.5);
-          packet.style.opacity = still ? 0 : clamp(progress * 10) * clamp((1 - progress) * 10);
+          const landed = progress >= 1 && (progress - 1) * duration <= .12;
+          packet.style.opacity = still ? 0 : landed ? .85 : clamp(progress * 10) * clamp((1 - progress) * 10);
         });
       }
     }
@@ -160,8 +172,17 @@
     }
     const diagram = { flow, rows, timelines };
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function frame(now) {
-      elapsed += Math.max(0, (now - last) / 1000);
+      elapsed += advancePlayback(Math.max(0, (now - last) / 1000));
       last = now;
       const t = elapsed % 6;
       effects.forEach(effect => effect(t, false));
@@ -175,7 +196,7 @@
     }
     function show(index) {
       step = Math.max(0, Math.min(scenes.length - 1, index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       effects = [];
       svg.replaceChildren();
       svg.dataset.step = step + 1;
@@ -201,6 +222,19 @@
     layout();
 
     const controller = {
+      time() { return elapsed % 6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (6);
+        beatClock.reset();
+        last = performance.now();
+        effects.forEach(effect => effect(elapsed % 6, false));
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() {
         paused = true;

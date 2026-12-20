@@ -72,7 +72,17 @@ const SCENES = [
   }
 ];
 
+const playbackCues = [
+  [{"s":0,"t":2.08,"label":["管理服务协调计算资源","Management services coordinate compute"]}],
+  [{"s":0,"t":1.1,"label":["BCM → 计算节点甲、计算节点乙","BCM → Compute node A, Compute node B"]}],
+  [{"s":0,"t":0.78,"label":["提交作业、Mission Control → Slurm","Job submission, Mission Control → Slurm"]},{"s":0.84,"t":1.62,"label":["Slurm → 就绪节点","Slurm → Ready nodes"]}],
+  [{"s":0,"t":0.78,"label":["异常节点 → 硬件恢复","Suspect node → Hardware recovery"]},{"s":0.84,"t":1.62,"label":["硬件恢复 → 恢复调度","Hardware recovery → Return to pool"]}],
+  [{"s":0,"t":0.78,"label":["作业中断 → 作业恢复","Job interrupted → Job recovery"]},{"s":0.84,"t":1.62,"label":["作业恢复 → Slurm 队列","Job recovery → Slurm queue"]},{"s":1.68,"t":2.435,"label":["Slurm 队列 → 训练进程","Slurm queue → Training process"]},{"s":2.45,"t":3.23,"label":["检查点 → 训练进程","Checkpoint → Training process"]}]
+];
+
 function mount(host, options = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const compact = matchMedia("(max-width: 640px)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -213,8 +223,17 @@ function mount(host, options = {}) {
     }
   }
 
+  function playbackSpec() {
+    const list = playbackCues[index];
+    return list?.length ? {T: finish, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function tick(now) {
-    elapsed += Math.max(0, now - last) / 1000;
+    elapsed = Math.min(finish, elapsed + advancePlayback(Math.max(0, now - last) / 1000));
     last = now;
     paint(elapsed);
     if (elapsed < finish) frame = requestAnimationFrame(tick);
@@ -240,7 +259,7 @@ function mount(host, options = {}) {
 
   function show(step) {
     index = Math.max(0, Math.min(SCENES.length - 1, step));
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     draw();
     run();
   }
@@ -250,6 +269,19 @@ function mount(host, options = {}) {
   reduced.addEventListener("change", run);
   layoutChanged();
   const controller = {
+    time() { return elapsed; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = Math.min(seconds, finish);
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show, ratio, step: () => index,
     pause() { paused = true; cancelAnimationFrame(frame); },
     resume() { if (paused) { paused = false; run(); } },

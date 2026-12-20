@@ -9,7 +9,17 @@
     [[[["子集群 A", "Child Cluster A"], ["遥测", "Telemetry"]], [["子集群 B", "Child Cluster B"], ["遥测", "Telemetry"]]], [["KOF", "KOF"], ["可观测性与 FinOps", "Observability and FinOps"]], [[["集群健康", "Cluster Health"], ["指标、事件与日志", "Metrics, events, logs"]], [["租户用量", "Tenant Usage"], ["资源与成本视图", "Usage and cost views"]]]]
   ];
 
+  const playbackCues = [
+    [{"s":0.18,"t":0.98,"label":["集群模板 → k0rdent AI","Cluster Template → k0rdent AI"]},{"s":1.06,"t":1.86,"label":["服务模板 → k0rdent AI","Service Template → k0rdent AI"]},{"s":2.02,"t":2.82,"label":["k0rdent AI → 运行环境","k0rdent AI → Running Environment"]},{"s":3.02,"t":3.82,"label":["实际状态","Actual state"]}],
+    [{"s":0.18,"t":0.98,"label":["集群配置 → KCM","Cluster Configuration → KCM"]},{"s":1.18,"t":1.98,"label":["KCM → 子集群 A","KCM → Child Cluster A"]},{"s":2.04,"t":2.84,"label":["KCM → 子集群 B","KCM → Child Cluster B"]}],
+    [{"s":0.18,"t":0.98,"label":["服务模板 → KSM","Service Template → KSM"]},{"s":1.18,"t":1.98,"label":["KSM → 子集群 A","KSM → Child Cluster A"]},{"s":2.04,"t":2.84,"label":["KSM → 子集群 B","KSM → Child Cluster B"]}],
+    [{"s":0.18,"t":0.98,"label":["租户 A → k0rdent AI","Tenant A → k0rdent AI"]},{"s":1.06,"t":1.98,"label":["租户 B → k0rdent AI → 租户 A 范围","Tenant B → k0rdent AI → Tenant A Scope"]},{"s":2.04,"t":2.84,"label":["k0rdent AI → 租户 B 范围","k0rdent AI → Tenant B Scope"]}],
+    [{"s":0.18,"t":0.98,"label":["子集群 A → KOF","Child Cluster A → KOF"]},{"s":1.06,"t":1.86,"label":["子集群 B → KOF","Child Cluster B → KOF"]},{"s":2.02,"t":2.82,"label":["KOF → 集群健康","KOF → Cluster Health"]},{"s":2.88,"t":3.68,"label":["KOF → 租户用量","KOF → Tenant Usage"]}]
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const compact = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -23,7 +33,7 @@
 
     function board() {
       cancelAnimationFrame(timer);
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       const mobile = compact.matches;
       const [width, height] = mobile ? [360, 366] : [770, 280];
       const [inputs, control, outputs, separate, feedback] = scenes[step];
@@ -107,16 +117,30 @@
       play();
     }
 
-    function animate(now) {
-      elapsed = (elapsed + Math.max(0, now - last) / 1000) % 4;
-      last = now;
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 4, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
+    function paintFrame() {
       for (const {line, length, packet, start} of tracks) {
         const progress = Math.max(0, Math.min(1, (elapsed - start) / 0.76));
         const point = line.getPointAtLength(progress * length);
         packet.setAttribute('x', point.x - 5);
         packet.setAttribute('y', point.y - 4);
-        packet.setAttribute('opacity', Math.min(1, progress * 8, (1 - progress) * 8));
+        const landed = elapsed >= start + .76 && elapsed <= start + .88;
+        packet.setAttribute('opacity', landed ? .85 : Math.min(1, progress * 8, (1 - progress) * 8));
       }
+    }
+
+    function animate(now) {
+      elapsed = (elapsed + advancePlayback(Math.max(0, now - last) / 1000)) % 4;
+      last = now;
+      paintFrame();
       timer = requestAnimationFrame(animate);
     }
     function play() {
@@ -129,6 +153,19 @@
     document.addEventListener('ss-lang', board);
     board();
     const control = {
+      time() { return elapsed % 4; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (4);
+        beatClock.reset();
+        last = performance.now();
+        paintFrame();
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { step = Math.max(0, Math.min(scenes.length - 1, i)); board(); },
       pause() { paused = true; cancelAnimationFrame(timer); },
       resume() { if (paused) { paused = false; play(); } },

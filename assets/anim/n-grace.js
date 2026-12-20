@@ -52,7 +52,18 @@
     }
   ];
 
+  const playbackCues = [
+    [{"s":0.2,"t":1.36,"label":["应用与系统 → Grace CPU","Apps and OS → Grace CPU"]},{"s":1.65,"t":2.81,"label":["Grace CPU → GPU","Grace CPU → GPU"]}],
+    [{"s":0.2,"t":1.36,"label":["Grace CPU → SCF","Grace CPU → SCF"]},{"s":1.6,"t":2.76,"label":["SCF → 片上缓存","SCF → On-Chip Cache"]},{"s":2.95,"t":4.11,"label":["SCF → LPDDR5X","SCF → LPDDR5X"]}],
+    [{"s":0.2,"t":1.36,"label":["Grace A → Grace B","Grace A → Grace B"]},{"s":1.65,"t":2.81,"label":["Grace B → 本地内存 B","Grace B → Local Memory B"]}],
+    [{"s":0.2,"t":1.36,"label":["Grace CPU → NVLink-C2C","Grace CPU → NVLink-C2C"]},{"s":1.6,"t":2.76,"label":["NVLink-C2C → Hopper GPU","NVLink-C2C → Hopper GPU"]}],
+    null
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia("(max-width: 640px)");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -112,7 +123,9 @@
         const progress = (time - start) / duration;
         const at = path.getPointAtLength(length * Math.min(1, Math.max(0, progress)));
         block.setAttribute("transform", "translate(" + at.x + " " + at.y + ")");
-        block.style.opacity = still ? 0 : Math.max(0, Math.min(1, progress * 10, (1 - progress) * 10));
+        const landed = time >= start + duration && time <= start + duration + .12;
+        block.style.opacity = still ? 0 : landed ? .85 : Math.max(0, Math.min(1, progress * 10, (1 - progress) * 10));
+        path.style.strokeWidth = !still && landed ? "3" : "";
         if (still || (progress >= 1 && progress < 2)) destination.classList.add(id + "-active");
       });
     }
@@ -155,11 +168,20 @@
 
     function paint() {
       boxes.forEach(box => box.classList.remove(id + "-active"));
-      for (const effect of effects) effect(elapsed % 5.6, reduced.matches);
+      for (const effect of effects) effect(elapsed % 5.6, (reduced.matches && !manualFrame));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: 5.6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
-      elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      elapsed += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
       last = now;
       paint();
       raf = requestAnimationFrame(tick);
@@ -190,9 +212,23 @@
     layout();
 
     const controls = {
+      time() { return elapsed % 5.6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.6);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(step) {
         index = Math.max(0, Math.min(scenes.length - 1, step));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         draw();
         start();
       },

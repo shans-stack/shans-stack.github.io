@@ -30,7 +30,18 @@
   };
   const T = text => window.SS_LANG === 'en' ? EN[text] ?? text : text;
 
+  const playbackCues = [
+    [{"s":0.504,"t":2.6145,"label":["样本 A、样本 B → 同一模型","Samples A, Samples B → Same model"]},{"s":2.646,"t":5.4615,"label":["同一模型 → 梯度 A、梯度 B","Same model → Gradient A, Gradient B"]}],
+    [{"s":0.378,"t":2.7175,"label":["梯度 A、梯度 B → All-reduce","Gradient A, Gradient B → All-reduce"]},{"s":3.213,"t":5.682,"label":["All-reduce → GPU A、GPU B","All-reduce → GPU A, GPU B"]}],
+    [{"s":0,"t":4.8078947,"label":["梯度通信与反向计算重叠","Gradient Communication Overlaps Backpropagation"]},{"s":4.8078947,"t":5.57,"label":["通信结束后更新参数","Update Parameters After Communication"]}],
+    [{"s":0.819,"t":3.2845,"label":["权重分片 A、权重分片 B → 逐元素求和","Weight shard A, Weight shard B → Elementwise sum"]},{"s":3.591,"t":5.493,"label":["逐元素求和 → 完整输出","Elementwise sum → Full output"]}],
+    [{"s":1.449,"t":3.316,"label":["阶段 1 → 阶段 2","Stage 1 → Stage 2"]},{"s":3.654,"t":6.0915,"label":["阶段 1 → 阶段 2 → 阶段 1","Stage 1 → Stage 2 → Stage 1"]}],
+    [{"s":0.756,"t":2.749,"label":["GPU A₁ → GPU A₂、GPU B₁ → GPU B₂","GPU A₁ → GPU A₂ · GPU B₁ → GPU B₂"]},{"s":2.961,"t":5.647,"label":["GPU A₁ → GPU B₁、GPU B₂ → GPU A₂","GPU A₁ → GPU B₁ · GPU B₂ → GPU A₂"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const ns = 'http://www.w3.org/2000/svg';
     const mobileQuery = matchMedia('(max-width: 640px)');
     const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -77,13 +88,13 @@
       const chip = box([0, 0], 16, 11, tone, 2);
       tracks.push(p => {
         const fraction = (p-start)/(end-start);
-        if (fraction <= 0 || fraction >= 1) {
+        if (fraction <= 0 || p > end + .019) {
           chip.setAttribute('opacity', 0);
           return;
         }
-        const point = path.getPointAtLength(length * (reverse ? 1-fraction : fraction));
+        const point = path.getPointAtLength(length * (reverse ? Math.max(0, 1-fraction) : Math.min(1, fraction)));
         chip.setAttribute('transform', 'translate(' + point.x + ' ' + point.y + ')');
-        chip.setAttribute('opacity', Math.min(1, fraction*14, (1-fraction)*14));
+        chip.setAttribute('opacity', fraction >= 1 ? .85 : Math.min(1, fraction*14, (1-fraction)*14));
       });
     }
 
@@ -230,7 +241,7 @@
       cancelAnimationFrame(frame);
       frame = 0;
       last = null;
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       mobile = mobileQuery.matches;
       [width, height] = mobile ? mobileSize : desktop;
       svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
@@ -249,8 +260,17 @@
       tracks.forEach(update => update(p));
     }
 
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 6.3, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
-      if (last !== null) elapsed += Math.max(0, now-last);
+      if (last !== null) elapsed += advancePlayback(Math.max(0, now-last));
       last = now;
       render((elapsed % 6300)/6300);
       frame = requestAnimationFrame(tick);
@@ -267,6 +287,19 @@
     restart();
 
     host.__anim = {
+      time() { return (elapsed / 1000) % 6.3; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (seconds % (6.3)) * 1000;
+        beatClock.reset();
+        last = performance.now();
+        render((elapsed % 6300) / 6300);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { current = Math.max(0, Math.min(scenes.length-1, i)); restart(); },
       pause() { stopped = true; cancelAnimationFrame(frame); frame = 0; last = null; },
       resume() {

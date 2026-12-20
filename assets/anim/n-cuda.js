@@ -23,11 +23,37 @@
     let step = 0, width, height, elapsed, last, frame = 0, layers;
     host.classList.add(cls('host'));
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 6;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const show of layers) show(time);
     }
     function tick(now) {
-      elapsed = (elapsed + Math.min(0.05, Math.max(0, (now - last) / 1000))) % cycle;
+      elapsed = (elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.05, Math.max(0, (now - last) / 1000)), settled)) % cycle;
       last = now;
       paint(elapsed);
       frame = requestAnimationFrame(tick);
@@ -107,7 +133,7 @@
         if (letter) labelAt(marker, 0, 0, letter, 'letter');
         layers.push(time => {
           const progress = (time - start) / duration;
-          marker.style.opacity = Math.max(0, Math.min(1, progress * 12, (1 - progress) * 12));
+          marker.style.opacity = arrival(time, start + duration) ? 0.9 : Math.max(0, Math.min(1, progress * 12, (1 - progress) * 12));
           const point = line.getPointAtLength(length * Math.max(0, Math.min(1, progress)));
           marker.setAttribute('transform', `translate(${point.x} ${point.y})`);
         });
@@ -130,6 +156,8 @@
       scenes[step].draw({ p, mobile, box, outline, label, reveal, link, travel, chain });
       labelAt(svg, width / 2, height - 15, '示意，不代表实测数字|Schematic, not measured', 'detail');
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(reduce.matches ? 5.7 : elapsed);
       if (onLayout) onLayout(width / height, mobile);
       run();
@@ -150,6 +178,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return step; }
     };
     host.__anim = control;
@@ -231,6 +263,31 @@
         label(p(500, 278, 269, 250), mobile ? '可重叠|Can Overlap' : '资源允许时可重叠|Can Overlap When Resources Permit', 'detail');
       }
     }
+  ];
+
+  const beatScenes = [
+    [
+      [0.44,1.13, "主机向 CUDA 提交内核启动", "The host submits a CUDA kernel launch"],
+      [1.16,1.85, "GPU 开始运行内核", "The GPU starts the kernel"],
+      [1.88,2.472, "GPU 内核中显示正在执行的线程", "The executing threads appear in the GPU kernel"]
+    ],
+    [
+      [0.44,1.132, "网格分成线程块", "The grid is divided into thread blocks"],
+      [1.2,1.892, "每个块包含线程", "Each block contains threads"],
+      [1.96,2.652, "线程处理映射的数据元素", "Threads process their mapped elements"]
+    ],
+    [
+      [0.54,1.752, "线程块分配到多处理器", "Thread blocks are assigned to multiprocessors"]
+    ],
+    [
+      [0.54,1.472, "线程将元素复制到共享内存", "A thread copies an element into shared memory"],
+      [2.16,2.872, "同块线程读到同一个副本", "Threads in the block read the shared copy"]
+    ],
+    [
+      [0.28,0.332, "输入先复制到设备", "Input is copied to the device"],
+      [1.04,1.732, "内核按各自流的顺序执行", "Kernels execute in their stream order"],
+      [2.36,3.072, "输出复制回主机", "Output is copied back to the host"]
+    ]
   ];
 
   window.SSAnim = window.SSAnim || {};

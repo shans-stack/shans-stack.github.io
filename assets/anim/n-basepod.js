@@ -3,7 +3,18 @@
   const sizes = [[800, 350], [360, 440]];
   const steps = [["集群参考架构", "A Cluster Reference Architecture"], ["计算、存储与管理路径", "Compute, Storage, and Management Paths"], ["伙伴存储接入集群", "How Partner Storage Connects"], ["集群管理与作业调度", "Cluster Management and Job Scheduling"], ["从节点扩展到集群", "Scaling from Nodes to a Cluster"]];
 
+  const playbackCues = [
+    [{"s":0.2,"t":1.74,"label":["管理软件 → DGX","Management Software → DGX"]},{"s":2.5,"t":3.215,"label":["查看伙伴存储","Highlight Partner Storage"]}],
+    [{"s":0.1,"t":1.59,"label":["DGX → DGX 节点","DGX → DGX Node"]},{"s":1.65,"t":3.14,"label":["DGX → 伙伴存储","DGX → Partner Storage"]},{"s":3.2,"t":4.69,"label":["管理端 → BMC","Console → BMC"]}],
+    [{"s":0.2,"t":2.14,"label":["伙伴存储 → DGX","Partner Storage → DGX"]},{"s":2.65,"t":4.59,"label":["DGX → 伙伴存储","DGX → Partner Storage"]}],
+    [{"s":0.3,"t":1.99,"label":["Manager → DGX 节点","Manager → DGX Node"]},{"s":2.15,"t":3.84,"label":["Slurm / Kubernetes → DGX 节点","Slurm / Kubernetes → DGX Node"]}],
+    [{"s":0,"t":2.875,"label":["查看DGX","Highlight DGX"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const media = matchMedia("(max-width: 640px)");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -62,7 +73,8 @@
         const progress = Math.max(0, Math.min(1, phase));
         const point = path.getPointAtLength(length * (reverse ? 1 - progress : progress));
         mark.setAttribute("transform", "translate(" + point.x + " " + point.y + ")");
-        mark.style.opacity = Math.max(0, Math.min(1, phase * 10, (1 - phase) * 10));
+        const landed = phase >= 1 && (phase - 1) * duration <= .12;
+        mark.style.opacity = landed ? .85 : Math.max(0, Math.min(1, phase * 10, (1 - phase) * 10));
       });
     }
 
@@ -205,11 +217,20 @@
     }
 
     function paint() {
-      for (const effect of effects) effect(elapsed, motion.matches);
+      for (const effect of effects) effect(elapsed, (motion.matches && !manualFrame));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: 5.4, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
     }
 
     function frameTick(now) {
-      elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      elapsed += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
       last = now;
       paint();
       raf = requestAnimationFrame(frameTick);
@@ -238,9 +259,23 @@
     document.addEventListener("ss-lang", draw);
     layout();
     const controls = {
+      time() { return elapsed % 5.4; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.4);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(step) {
         index = Math.max(0, Math.min(scenes.length - 1, step));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         draw();
         start();
       },

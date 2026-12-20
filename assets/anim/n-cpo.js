@@ -3,7 +3,18 @@
   const sizes = [[800, 350], [360, 440]];
   const steps = [["可插拔模块中的光电转换", "Conversion in a Pluggable Transceiver"], ["光引擎移入交换芯片封装", "The Optical Engine Moves into the Switch Package"], ["电信号在封装内传输", "The Electrical Path Stays Inside the Package"], ["外置激光源提供载波", "An External Laser Supplies the Carrier"], ["Ethernet 与 InfiniBand 中的实现", "Implementations in Ethernet and InfiniBand"]];
 
+  const playbackCues = [
+    [{"s":0.2,"t":1.7,"label":["交换 ASIC → 可插拔光模块","Switch ASIC → Pluggable Optics"]},{"s":1.7,"t":2.84,"label":["光信号 → 光纤","Optical → Fiber"]}],
+    [{"s":0.2,"t":1.4,"label":["交换 ASIC → 光引擎","Switch ASIC → Optical Engine"]},{"s":1.4,"t":2.3,"label":["光引擎 → 面板连接器","Optical Engine → Panel Connector"]}],
+    [{"s":0.4,"t":1.115,"label":["查看跨电路板的电路径","Highlight Electrical Path Across Board"]},{"s":2.2,"t":2.915,"label":["查看封装内的电路径","Highlight In-Package Electrical Path"]}],
+    [{"s":0.2,"t":1.6,"label":["交换 ASIC → 光引擎","Switch ASIC → Optical Engine"]},{"s":1.6,"t":3.14,"label":["载波供光 → 光纤","Carrier Light → Fiber"]}],
+    [{"s":0.45,"t":1.99,"label":["ASIC → Spectrum-X Ethernet Photonics、Quantum-X InfiniBand Photonics","ASIC → Spectrum-X Ethernet Photonics, Quantum-X InfiniBand Photonics"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const media = matchMedia("(max-width: 640px)");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -62,7 +73,8 @@
         const progress = Math.max(0, Math.min(1, phase));
         const point = path.getPointAtLength(length * (reverse ? 1 - progress : progress));
         mark.setAttribute("transform", "translate(" + point.x + " " + point.y + ")");
-        mark.style.opacity = Math.max(0, Math.min(1, phase * 10, (1 - phase) * 10));
+        const landed = phase >= 1 && (phase - 1) * duration <= .12;
+        mark.style.opacity = landed ? .85 : Math.max(0, Math.min(1, phase * 10, (1 - phase) * 10));
       });
     }
 
@@ -229,11 +241,20 @@
     }
 
     function paint() {
-      for (const effect of effects) effect(elapsed, motion.matches);
+      for (const effect of effects) effect(elapsed, (motion.matches && !manualFrame));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: 5.4, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
     }
 
     function frameTick(now) {
-      elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      elapsed += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
       last = now;
       paint();
       raf = requestAnimationFrame(frameTick);
@@ -262,9 +283,23 @@
     document.addEventListener("ss-lang", draw);
     layout();
     const controls = {
+      time() { return elapsed % 5.4; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.4);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(step) {
         index = Math.max(0, Math.min(scenes.length - 1, step));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         draw();
         start();
       },

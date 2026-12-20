@@ -76,7 +76,18 @@
     return xs.map((x, i) => [x, mobile ? 77 + 108 * i : 140, mobile ? 254 : 242]);
   }
 
+  const playbackCues = [
+    [{"s":0.2,"t":1.08,"label":["GPU 目录 → 准入检查","GPU Catalog → Admission"]},{"s":1.16,"t":2.04,"label":["准入检查 → 资源池","Admission → Resource Pool"]}],
+    [{"s":0.2,"t":1.08,"label":["物理节点 → 分配记录","Physical Node → Assignment"]},{"s":1.16,"t":2.04,"label":["分配记录 → 租户主机","Assignment → Tenant Host"]}],
+    null,
+    [{"s":0.1,"t":0.97,"label":["设备插件 → kubelet","Device Plugin → kubelet"]},{"s":1,"t":1.87,"label":["kubelet → Kubernetes API","kubelet → Kubernetes API"]},{"s":1.9,"t":2.77,"label":["Pod → 调度器","Pod → Scheduler"]},{"s":2.8,"t":3.68,"label":["调度器 → GPU 节点","Scheduler → GPU Node"]}],
+    null
+  ];
+
   function mount(host, options = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const mobile = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const size = () => mobile.matches ? [350, 410] : [880, 300];
@@ -151,7 +162,7 @@
     }
 
     function render(time) {
-      const still = reduced.matches;
+      const still = (reduced.matches && !manualFrame);
       for (const card of cards) delete card.dataset.tone;
       for (const {path, arrow} of wires) {
         delete path.dataset.tone;
@@ -173,8 +184,17 @@
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: loop(), list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed = (elapsed + Math.max(0, now - last) / 1000) % loop();
+      elapsed = (elapsed + advancePlayback(Math.max(0, now - last) / 1000)) % loop();
       last = now;
       render(elapsed);
       frame = requestAnimationFrame(tick);
@@ -194,9 +214,23 @@
     }
 
     const api = {
+      time() { return elapsed % loop(); },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (loop());
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { render(elapsed); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         current = Math.max(0, Math.min(scenes.length - 1, i));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         rebuild();
       },
       pause() {

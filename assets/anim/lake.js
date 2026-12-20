@@ -227,11 +227,38 @@
         const glyph = el('g', {class: name + '-marks'}, card);
         marks(kind, x, y + 24, glyph);
         const at = commit ?? arrivals[i];
-        return {card, sub, glyph, kind, state, before, detail, at};
+        return {card, sub, glyph, state, before, detail, at};
       });
       text(small.matches ? 180 : 450, small.matches ? 400 : 313,
         T('示意，不代表实测数字'), 'note');
       duration = Math.max(...arrivals, commit ?? 0) + 1600;
+      settled = beats();
+    }
+
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => duration / 1000;
+    const playhead = () => (elapsed / 1000) % period();
+
+    function beats() {
+      const phase = beatScenes[index];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t * 1000;
+      frameClock.reset();
+      paint(elapsed);
     }
 
     function paint(time) {
@@ -243,26 +270,20 @@
           const progress = (time - move.start) / 620;
           const position = path.getPointAtLength(length * clamp(progress));
           move.item.setAttribute('transform', `translate(${position.x} ${position.y})`);
-          move.item.style.opacity = reduced.matches ? 0 : clamp(Math.min(progress * 7, (1 - progress) * 7));
+          move.item.style.opacity = arrival(time / 1000, (move.start + 620) / 1000) ? 0.9 : reduced.matches ? 0 : clamp(Math.min(progress * 7, (1 - progress) * 7));
         }
       }
-      for (const {card, sub, glyph, kind, state, before, detail, at} of cards) {
+      for (const {card, sub, glyph, state, before, detail, at} of cards) {
         const ready = time >= at;
         const label = T(!ready && before ? before : detail);
         if (sub.textContent !== label) sub.textContent = label;
         card.dataset.state = state === 'pending' && !ready ? 'pending' : state === 'cleared' && ready ? 'cleared' : '';
         glyph.style.opacity = card.dataset.state === 'pending' || card.dataset.state === 'cleared' ? 0.23 : 1;
-        if (kind === 'work') {
-          const tick = reduced.matches ? 4 : Math.floor(time / 230) % 5;
-          Array.from(glyph.children).forEach((bar, i) => {
-            bar.style.opacity = i <= tick ? 1 : 0.25;
-          });
-        }
       }
     }
 
     function loop(now) {
-      elapsed = (elapsed + Math.max(0, Math.min(56, now - last))) % duration;
+      elapsed = (elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * (Math.max(0, Math.min(56, now - last))) / 1000, settled) * 1000) % duration;
       last = now;
       paint(elapsed);
       raf = requestAnimationFrame(loop);
@@ -278,6 +299,7 @@
     function show(i) {
       index = i;
       elapsed = 0;
+      frameClock.reset();
       draw();
       paint(reduced.matches ? duration - 1 : 0);
       start();
@@ -309,9 +331,36 @@
         svg.remove();
       },
       ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => index
     };
   }
+
+  const beatScenes = [
+    [
+      [0,0.912, "不同格式的数据写入原始层", "Data in different formats enters the raw layer"]
+    ],
+    [
+      [0,0.652, "从原始层读取记录", "Read records from the raw layer"],
+      [0.8,1.472, "标准化记录进入整理层", "Normalized records enter the curated layer"]
+    ],
+    [
+      [0,0.652, "将字段按列组织", "Organize fields by column"],
+      [0.76,1.432, "查询引擎读取需要的列", "The query engine reads the relevant columns"]
+    ],
+    [
+      [0,0.652, "查询引擎查目录", "The query engine looks up the catalog"],
+      [0.78,1.432, "目录定位表定义", "The catalog resolves the table definition"],
+      [1.56,2.212, "查询引擎取得表的位置", "The query engine receives the table location"],
+      [2.34,2.992, "查询引擎读取表文件", "The query engine reads the table files"]
+    ],
+    [
+      [0,0.872, "分析和训练复用相同的整理数据", "Analytics and training reuse the curated data"]
+    ]
+  ];
 
   window.SSAnim ||= {};
   window.SSAnim['lake'] = {steps: scenes.length, mount};

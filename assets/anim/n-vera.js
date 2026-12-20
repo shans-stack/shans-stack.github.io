@@ -2,7 +2,18 @@
   const id = 'n-vera';
   const sizes = [[780, 326], [360, 366]];
 
+  const playbackCues = [
+    [{"s":0.45,"t":1.015,"label":["查看Arm Neoverse V2","Highlight Arm Neoverse V2"]},{"s":1.9,"t":2.465,"label":["查看Olympus","Highlight Olympus"]}],
+    [{"s":0.7,"t":1.84,"label":["线程 A → 执行资源 A、线程 B → 执行资源 B","Thread A → Resources A · Thread B → Resources B"]}],
+    [{"s":0.55,"t":1.37,"label":["LPDDR5X → 内存控制器","LPDDR5X → Memory Controller"]},{"s":1.39,"t":2.21,"label":["内存控制器 → 一致性互联","Memory Controller → Coherency Fabric"]},{"s":2.23,"t":3.07,"label":["一致性互联 → Olympus 核心","Coherency Fabric → Olympus Cores"]}],
+    [{"s":0.65,"t":1.89,"label":["Vera CPU → Rubin GPU","Vera CPU → Rubin GPU"]}],
+    [{"s":0.45,"t":2.465,"label":["查看Vera CPU","Highlight Vera CPU"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const layout = matchMedia('(max-width: 640px)');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const ns = 'http://www.w3.org/2000/svg';
@@ -141,11 +152,20 @@
     }
 
     function paint() {
-      for (const effect of effects) effect(time % 5.2, motion.matches);
+      for (const effect of effects) effect(time % 5.2, (motion.matches && !manualFrame));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 5.2, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(time, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
-      time += Math.max(0, Math.min(.05, (now - last) / 1000));
+      time += advancePlayback(Math.max(0, Math.min(.05, (now - last) / 1000)));
       last = now;
       paint();
       raf = requestAnimationFrame(tick);
@@ -206,9 +226,23 @@
     text(22, 28, product, 'heading start', headingLayer);
 
     const control = {
+      time() { return time % 5.2; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        time = seconds % (5.2);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         current = Math.max(0, Math.min(scenes.length - 1, i));
-        time = 0;
+        (time = 0, beatClock.reset());
         draw();
         start();
       },

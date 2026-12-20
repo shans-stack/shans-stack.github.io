@@ -44,10 +44,10 @@
       const length = route.getTotalLength();
       updates.push(time => {
         const progress = clamp((time - start) / (end - start));
-        const point = route.getPointAtLength(length * (0.04 + progress * 0.87));
+        const point = route.getPointAtLength(length * progress);
         dot.setAttribute('x', point.x - 6);
         dot.setAttribute('y', point.y - 4.5);
-        dot.style.opacity = Math.min(1, progress * 8, (1 - progress) * 8);
+        dot.style.opacity = arrival(time, end) ? 0.9 : Math.min(1, progress * 8, (1 - progress) * 8);
       });
     }
     function reveal(node, start) {
@@ -174,11 +174,37 @@
 
     const scenes = [sparseProblem, halo, reduction, setup, rating, complement];
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 4;
+    const playhead = () => Math.min(elapsed, period() - 0.00001);
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) {
       updates.forEach(update => update(time));
     }
     function frame(now) {
-      elapsed = Math.min(4, elapsed + Math.min(0.05, Math.max(0, (now - last) / 1000)));
+      elapsed = Math.min(4, elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.05, Math.max(0, (now - last) / 1000)), settled));
       last = now;
       paint(elapsed);
       if (elapsed < 4) raf = requestAnimationFrame(frame);
@@ -192,6 +218,8 @@
       cancelAnimationFrame(raf);
       step = Math.max(0, Math.min(scenes.length - 1, index));
       elapsed = reduced.matches ? 4 : 0;
+      frameClock.reset();
+      settled = beats();
       updates = [];
       svg.replaceChildren();
       svg.dataset.step = step + 1;
@@ -227,6 +255,10 @@
         delete host.__anim;
       },
       ratio: () => W / H,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => step
     };
     compact.addEventListener('change', layout);
@@ -236,6 +268,31 @@
     layout();
     return control;
   }
+
+  const beatScenes = [
+    [
+      [0.3,1.52, "网格切片标出计算相关点位", "The grid slice highlights the points involved"],
+      [1.54,3.252, "对应非零项写入稀疏矩阵", "The corresponding nonzeros fill the sparse matrix"]
+    ],
+    [
+      [0.24,1.752, "相邻进程交换边界值", "Neighboring ranks exchange halo values"]
+    ],
+    [
+      [0.18,1.572, "局部点积进入全归约", "Local dot products enter all-reduce"],
+      [1.84,3.192, "每个进程收到相同总和", "Every rank receives the same sum"]
+    ],
+    [
+      [0.24,0.632, "设定每进程的本地网格", "Set each rank’s local grid"],
+      [1.02,1.412, "设定参与进程数", "Set the process count"],
+      [1.78,2.172, "设定计时长度", "Set the timed run length"]
+    ],
+    [
+      [0,3.092, "内核时间和折算因子汇成最终评级", "Kernel time and adjustment factors produce the final rating"]
+    ],
+    [
+      [0.24,1.072, "并列展示稀疏与稠密计算测量维度", "Sparse and dense computation dimensions are shown side by side"]
+    ]
+  ];
 
   (window.SSAnim ||= {})[id] = { steps: 6, mount };
 })();

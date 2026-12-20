@@ -12,6 +12,48 @@ function lang(){return window.SS_LANG==='en'?'en':'zh'}
 function T(s){return lang()==='en'&&typeof s==='string'&&EN[s]!==undefined?EN[s]:s}
 function F(zh,en){return lang()==='en'?en:zh}
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:4.4,list:[
+        {s:0.25,t:1.12,label:lang()==='en'?"The host submits a local NVMe command":"主机提交本地 NVMe 命令"},
+        {s:1.3,t:2.53,label:lang()==='en'?"SSD DMA transfers data into host memory":"SSD DMA 将数据送入主存"},
+      ]};
+    }
+    case 1: {
+      return {T:8.6,list:[
+        {s:0.25,t:2.08,label:lang()==='en'?"The remote request reaches the storage host":"远端请求到达存储主机"},
+        {s:2.25,t:3.82,label:lang()==='en'?"The storage host reads local data":"存储主机读取本地数据"},
+        {s:3.9,t:7.05,label:lang()==='en'?"Data returns over the network":"经网络返回请求主机"},
+      ]};
+    }
+    case 2: {
+      return {T:6.4,list:[
+        {s:0.25,t:2.45,label:lang()==='en'?"The NVMe command reaches the storage endpoint":"NVMe 命令到达存储端点"},
+        {s:2.48,t:4.8,label:lang()==='en'?"Data enters host memory over the network":"数据经网络进入主机内存"},
+      ]};
+    }
+    case 5: {
+      return {T:9.4,list:[
+        {s:0.4,t:2.43,label:lang()==='en'?"Host A writes to shared storage":"主机 A 写入共享存储"},
+        {s:2.9,t:3.55,label:lang()==='en'?"Host A stops while shared storage stays online":"主机 A 停机，共享存储仍在线"},
+        {s:3.6,t:5.15,label:lang()==='en'?"Host B requests the shared data":"主机 B 请求共享数据"},
+        {s:5.2,t:7.35,label:lang()==='en'?"Shared data returns to host B":"共享数据返回主机 B"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 /* ---------- 通用小引擎：SVG 构建、沿线移动、排队仿真、负载条平滑 ---------- */
 const NS='http://www.w3.org/2000/svg';
@@ -109,22 +151,31 @@ function applyVis(){
   if(b){btn.textContent=T(b.label);btn.setAttribute('aria-label',T(b.aria||b.label));btn.style.left=((b.x-vb[0])/vb[2]*100)+'%';btn.style.top=((b.y-vb[1])/vb[3]*100)+'%'}
 }
 btn.addEventListener('click',()=>{SC.onBtn&&SC.onBtn(step);applyVis()});
-let raf=0,last=0,paused=!!opts.paused,dead=false;
-function loop(now){const dt=Math.max(0,Math.min(0.05,(now-last)/1000||0));last=now;tick(dt);render();raf=requestAnimationFrame(loop)}
-function run(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+let raf=0,paused=!!opts.paused,dead=false;
+function loop(now){
+  const dt=advancePlayback(now,S.t);
+  if(dt>0){tick(dt);render();}
+  raf=requestAnimationFrame(loop);
+}
+function run(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);
   if(S)S.pk.forEach(p=>p.el.remove());
   newSim();E.pk.style.opacity=1;
   SC.reset&&SC.reset();
   applyVis();
   SC.modes[i].enter&&SC.modes[i].enter();
-  if(reduce){const lim=(SC.reduceAt||[])[i]||2;for(let t=0;t<lim;t+=1/60)tick(1/60);render();return}
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;
+  const limit=target??(reduce?((SC.reduceAt||[])[i]||2):0);
+  for(let t=0;t<limit;){const dt=Math.min(1/60,limit-t);tick(dt);t+=dt}
   render();run();
 }
 function build(){L=SC.layout(mq.matches);if(L.mobile)for(const k in L.f)if(L.f[k]<18.3)L.f[k]=18.3;svg.innerHTML='';E={};svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);SC.build();if(!E.pk)E.pk=el('g',{});
   svg.setAttribute('aria-label',ARIA[lang()==='en'?1:0]);if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile)}
-function rebuild(){build();enter(step)}
+function rebuild(){
+  const position=paused&&true?(S.t):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 
 
 /* ---------- NVMe-oF：两台服务器 + 交换机 + 存储箱 ---------- */
@@ -370,6 +421,10 @@ const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();newSim();
 const N=SC.modes.length;
 const ctrl={
+  beats(){return activeBeats},
+  time(){return S.t},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(N-1,i)))},
   pause(){paused=true;cancelAnimationFrame(raf)},
   resume(){if(!paused)return;paused=false;run()},

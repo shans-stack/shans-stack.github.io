@@ -4,6 +4,53 @@ const EN={"编码": "Encode", "数据块": "Data Blocks", "校验块": "Parity B
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 function T(s){return lang()==='en'&&EN[s]!==undefined?EN[s]:s}
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+let elapsed=0;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:6,list:[
+        {s:0,t:0.35,label:lang()==='en'?"A stripe contains data and parity blocks":"条带由数据块与校验块组成"},
+        {s:0.45,t:5.2,label:lang()==='en'?"Stripe chunks are distributed across drives":"条带块分散写入驱动器"},
+      ]};
+    }
+    case 1: {
+      return {T:0,list:[
+        {s:0,t:0.5,label:lang()==='en'?"Nodes and drives are accessible":"节点和盘可访问"},
+        {s:0.6,t:1.9,label:lang()==='en'?"Compare server and SSD failure domains":"对比服务器与 SSD 故障域"},
+      ]};
+    }
+    case 2: {
+      return {T:0,list:[
+        {s:0.3,t:0.99,label:lang()==='en'?"The narrow stripe reveals its parity share":"较窄条带显示校验占比"},
+        {s:1,t:1.69,label:lang()==='en'?"The wider stripe reveals its parity share":"较宽条带显示校验占比"},
+        {s:1.7,t:2.39,label:lang()==='en'?"The widest stripe reveals its parity share":"更宽条带显示校验占比"},
+      ]};
+    }
+    case 3: {
+      return {T:11,list:[
+        {s:0,t:0.4,label:lang()==='en'?"Identify the missing stripe block":"标出缺失的条带块"},
+        {s:0.5,t:9.9,label:lang()==='en'?"Read surviving chunks for rebuild":"读取存活块进行重建"},
+      ]};
+    }
+    case 5: {
+      return {T:8,list:[
+        {s:0,t:0.9,label:lang()==='en'?"Available SSDs provide free space":"可用 SSD 提供空闲空间"},
+        {s:1,t:7.1,label:lang()==='en'?"Rebuilt chunks enter distributed free space":"重建块写入分散的空闲空间"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 /* ---------- 通用小引擎：每一步的画面都是「本轮时间 t」的函数 ---------- */
 const NS='http://www.w3.org/2000/svg';
@@ -11,7 +58,7 @@ host.classList.add('v-wec');host.innerHTML='';
 const svg=document.createElementNS(NS,'svg');svg.setAttribute('class','v-wec-scene');svg.setAttribute('role','img');host.appendChild(svg);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mq=matchMedia('(max-width: 640px)');
-let L,E={},step=0,T0=0,raf=0,paused=!!opts.paused,pausedAt=0,dead=false,SCENE;
+let L,E={},step=0,raf=0,paused=!!opts.paused,dead=false,SCENE;
 function el(tag,a,p){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e}
 function tx(x,y,s,size,cls,anchor,p){if(L&&L.mobile)size=Math.max(size,17);/* 手机版画布在 400 宽页面里约缩到 0.74 倍，最小 17 才能 ≥12px */const t=el('text',{x,y,'font-size':size,class:cls||''},p);if(anchor)t.setAttribute('text-anchor',anchor);t.textContent=T(s);return t}
 function grp(show,p,extra){const g=el('g',Object.assign({class:'vis'},extra||{}),p);if(show)g.dataset.show=show;return g}
@@ -184,7 +231,7 @@ modes:[
   }},
  {freeze:4,draw(t){
    E.fractions.forEach(({d,p,width,split},i)=>{
-     const w=width*H.sm(H.ramp(t,0.3+i*0.7,1.05+i*0.7));
+     const w=width*H.sm(H.ramp(t,0.3+i*0.7,0.98+i*0.7));
      d.setAttribute('width',Math.min(w,split));
      p.setAttribute('width',Math.max(0,w-split));
    });
@@ -226,26 +273,49 @@ function applyVis(){
   svg.querySelectorAll('[data-show]').forEach(g=>g.classList.toggle('hid',!g.dataset.show.split(' ').includes(String(step+1))));
   svg.querySelectorAll('[data-dim]').forEach(g=>g.classList.toggle('dim',g.dataset.dim.split(' ').includes(String(step+1))));
 }
-function frame(now){const M=SCENE.modes[step],t=Math.max(0,(now-T0)/1000),per=M.period||1e9;const tc=per<1e8?t%per:t;
-  E.pk.style.opacity=M.period&&!M.noFade?loopFade(tc,per):1;M.draw&&M.draw(tc,t);raf=requestAnimationFrame(frame)}
-function still(){const M=SCENE.modes[step],tt=M.freeze!=null?M.freeze:(M.period||4)*0.7;E.pk.style.opacity=1;M.draw&&M.draw(tt,tt)}
-function enter(i){
-  step=i;cancelAnimationFrame(raf);E.pk.innerHTML='';
-  applyVis();const M=SCENE.modes[i];M.enter&&M.enter();
-  T0=performance.now();pausedAt=T0;
-  if(reduce||paused||dead){still();return}
+function drawFrame(t){
+  const mode=SCENE.modes[step],period=mode.period;
+  const local=period?t%period:t;
+  E.pk.style.opacity=period&&!mode.noFade?loopFade(local,period):1;
+  mode.draw&&mode.draw(local,t);
+}
+function frame(now){
+  const dt=advancePlayback(now,elapsed);
+  if(dt>0){elapsed+=dt;const t=elapsed;drawFrame(t)}
   raf=requestAnimationFrame(frame);
 }
-function rebuild(){cancelAnimationFrame(raf);SCENE=makeScene();L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox','0 0 '+L.W+' '+L.H);
+function playFrame(){
+  cancelAnimationFrame(raf);
+  if(paused||reduce||dead)return;
+  playbackLast=performance.now();raf=requestAnimationFrame(frame);
+}
+function still(){const M=SCENE.modes[step],tt=M.freeze!=null?M.freeze:(M.period||4)*0.7;E.pk.style.opacity=1;M.draw&&M.draw(tt,tt);return tt}
+function enter(i,target,beat=-1){
+  step=i;cancelAnimationFrame(raf);E.pk.innerHTML='';
+  applyVis();const M=SCENE.modes[i];M.enter&&M.enter();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;elapsed=target??0;
+  if(target!==undefined)drawFrame(elapsed);
+  else if(reduce){elapsed=still();return}
+  else drawFrame(0);
+  playFrame();
+}
+function rebuild(){
+  const position=paused&&L?(elapsed):undefined,beat=settledIndex(position);
+  cancelAnimationFrame(raf);SCENE=makeScene();L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox','0 0 '+L.W+' '+L.H);
   svg.setAttribute('aria-label',T("宽条带与本地可解码纠删码"));SCENE.build();E.pk=el('g',{});
-  if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);enter(step)}
+  if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 rebuild();
 const ctrl={
+  beats(){return activeBeats},
+  time(){return elapsed},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(SCENE.modes.length-1,i)))},
-  pause(){if(paused)return;paused=true;pausedAt=performance.now();cancelAnimationFrame(raf)},
-  resume(){if(!paused)return;paused=false;if(reduce||dead)return;T0+=performance.now()-pausedAt;cancelAnimationFrame(raf);raf=requestAnimationFrame(frame)},
+  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf)},
+  resume(){if(!paused)return;paused=false;playFrame()},
   destroy(){dead=true;cancelAnimationFrame(raf);mq.removeEventListener('change',rebuild);document.removeEventListener('ss-lang',onLang);host.innerHTML='';host.classList.remove('v-wec')},
   ratio(){return L.W/L.H},
   step(){return step},

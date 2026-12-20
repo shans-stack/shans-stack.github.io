@@ -54,7 +54,18 @@
   const cycle = 4200;
   const bilingual = pair => pair[window.SS_LANG === 'en' ? 1 : 0];
 
+  const playbackCues = [
+    [{"s":0,"t":0.89,"label":["用户态应用 → Linux VFS","User-space app → Linux VFS"]},{"s":0.89,"t":1.82,"label":["Linux VFS → 文件系统驱动","Linux VFS → File system driver"]}],
+    [{"s":0,"t":0.6,"label":["应用 → Linux VFS","Application → Linux VFS"]},{"s":0.6,"t":1.2,"label":["Linux VFS → WEKA 驱动","Linux VFS → WEKA driver"]},{"s":1.2,"t":2.165,"label":["WEKA 驱动 → 前端","WEKA driver → Frontend"]}],
+    [{"s":0,"t":1.39,"label":["计算服务 → 盘服务 A、盘服务 B","Compute → Drive A, Drive B"]}],
+    [{"s":0,"t":0.82,"label":["计算服务 → 盘服务 A、盘服务 B","Compute → Drive A, Drive B"]},{"s":0.82,"t":1.68,"label":["盘服务 A → NVMe SSD A、盘服务 B → NVMe SSD B","Drive A → NVMe SSD A · Drive B → NVMe SSD B"]}],
+    [{"s":0,"t":0.87,"label":["盘侧结果 A、盘侧结果 B → 前端","Drive result A, Drive result B → Frontend"]},{"s":0.87,"t":1.64,"label":["前端 → 驱动与 VFS","Frontend → Driver & VFS"]},{"s":1.64,"t":2.45,"label":["驱动与 VFS → 应用","Driver & VFS → Application"]}]
+  ];
+
   function mount(host, {paused = false, onLayout} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(NS, 'svg');
@@ -188,22 +199,32 @@
         const {packet,path,length,start,duration,repeat,direction,open,pos} = flow;
         const local = t-start;
         const progress = (repeat && local >= 0 ? local % repeat : local) / duration;
-        const fraction = reduce.matches ? 0.82 - pos*0.14 : progress;
-        const visible = reduce.matches || (fraction >= 0 && fraction <= 1);
+        const fraction = (reduce.matches && !manualFrame) ? 0.82 - pos*0.14 : progress;
+        const landed = !repeat && local >= duration && local <= duration + 120;
+        const visible = (reduce.matches && !manualFrame) || (fraction >= 0 && (fraction <= 1 || landed));
         packet.style.visibility = visible ? 'visible' : 'hidden';
         if (!visible) continue;
-        const at = path.getPointAtLength((direction === 1 ? fraction : 1-fraction)*length);
+        const at = path.getPointAtLength((direction === 1 ? Math.min(1, fraction) : Math.max(0, 1-fraction))*length);
         packet.setAttribute('transform', `translate(${at.x} ${at.y})`);
-        packet.style.opacity = reduce.matches ? 1 :
-          Math.min(1, fraction*12, (1-fraction)*(open ? 8 : 13));
+        packet.style.opacity = (reduce.matches && !manualFrame) ? 1 :
+          landed ? .85 : Math.min(1, fraction*12, (1-fraction)*(open ? 8 : 13));
       }
       for (const {group,reveal} of reveals) {
-        group.style.opacity = reduce.matches ? 1 : Math.max(.32, Math.min(1, (t-reveal)/220));
+        group.style.opacity = (reduce.matches && !manualFrame) ? 1 : Math.max(.32, Math.min(1, (t-reveal)/220));
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: cycle / 1000, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, now-previous);
+      elapsed += advancePlayback(Math.max(0, now-previous));
       previous = now;
       render(elapsed % cycle);
       frame = requestAnimationFrame(tick);
@@ -218,7 +239,7 @@
 
     function show(index) {
       step = Math.max(0, Math.min(scenes.length-1,index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       rebuild();
       run();
     }
@@ -236,6 +257,20 @@
     document.fonts.ready.then(() => { if (!destroyed) rebuild(); });
 
     const control = {
+      time() { return (elapsed / 1000) % (cycle / 1000); },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (seconds % (cycle / 1000)) * 1000;
+        beatClock.reset();
+        previous = performance.now();
+        manualFrame = true;
+        try { render(elapsed % cycle); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { paused = false; run(); },

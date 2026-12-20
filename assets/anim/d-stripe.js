@@ -15,6 +15,58 @@ function lang(){return window.SS_LANG==='en'?'en':'zh'}
 function T(s){return lang()==='en'&&EN[s]!==undefined?EN[s]:s}
 function Z(zh,en){return lang()==='en'?en:zh}
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function stripeAlignmentEnd(){
+  const ranges=tog?[2]:[1,2],speed=L.m?200:230;
+  return Math.max(...ranges.map((k,i)=>{
+    const path=L.down(k,k,0);
+    return .6+.1*i+(plen(path.slice(0,4))+plen(path))/speed;
+  }));
+}
+function stripeAlignmentPeriod(){return Math.max(4.4,stripeAlignmentEnd()+.78)}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:8,list:[
+        {s:0,t:0.25,label:lang()==='en'?"The file resides on a single target":"文件位于单个目标"},
+        {s:0.3,t:Math.max(...Array.from({length:8},(_,k)=>.34+.62*k+plen(L.down(k,0,k))/(L.m?300:340))),label:lang()==='en'?"File ranges return to the client":"文件区间依次读回客户端"},
+      ]};
+    }
+    case 1: {
+      return {T:7,list:[
+        {s:0,t:0.35,label:lang()==='en'?"The file is ready for stripe allocation":"文件准备按条带分配"},
+        {s:0.4,t:6.05,label:lang()==='en'?"Stripe segments are written round-robin to targets":"条带块轮转写入存储目标"},
+      ]};
+    }
+    case 3: {
+      return {T:7,list:[
+        {s:0,t:0.35,label:lang()==='en'?"The file uses the selected stripe count":"文件使用选定条带数"},
+        {s:0.4,t:5.8,label:lang()==='en'?"Stripe segments go to the selected targets":"条带块分配到选定目标"},
+      ]};
+    }
+    case 4: {
+      return {T:stripeAlignmentPeriod(),list:[
+        {s:0.3,t:stripeAlignmentEnd()+.04,label:lang()==='en'?(tog ? "The aligned request brings data back from its target" : "The boundary-crossing request brings data back from neighboring targets"):(tog ? "对齐请求从对应目标读回数据" : "跨界请求从相邻目标读回数据")},
+      ]};
+    }
+    case 5: {
+      return {T:7.5,list:[
+        {s:0.2,t:0.65,label:lang()==='en'?"Directory defaults apply to new files":"目录默认布局用于新文件"},
+        {s:0.9,t:5.5,label:lang()==='en'?"New files land according to their layouts":"新文件按各自布局落盘"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 /* ---------- 公共小工具：画布、数据块、沿线移动 ---------- */
 const NS='http://www.w3.org/2000/svg';
@@ -185,7 +237,7 @@ function modes(){
       const a=L.oss[0],b=L.oss[c-1],by=a.y+a.h+8;E.brC.setAttribute('d',`M${a.x} ${by-8} V${by} H${b.x+b.w} V${by-8}`);
       let cw=0;try{cw=E.cntT.getComputedTextLength()}catch(e){}E.cntT.setAttribute('x',clamp((a.x+b.x+b.w)/2,8+cw/2,L.W-8-cw/2))}},
   /* 5：对不齐要找两台 */
-  4:{still:1.6,frame(t,dt,tt){const al=tog,tc=tt%4.4,dur=p=>plen(p)/(L.m?200:230);putRow(1);putOss(4,1);
+  4:{still:1.6,frame(t,dt,tt){const al=tog,tc=tt%stripeAlignmentPeriod(),dur=p=>plen(p)/(L.m?200:230);putRow(1);putOss(4,1);
       const ks=al?[2]:[1,2];
       const x0=al?L.sx(2)-L.pw/2:L.sx(1),x1=al?L.sx(2)+L.pw/2:L.sx(2),y=L.rec.y;
       E.rec.setAttribute('d',`M${x0} ${y+8} V${y} H${x1} V${y+8}`);E.recT.setAttribute('x',x0);
@@ -215,25 +267,39 @@ function applyVis(){
   const tg=TG[step];tgl.hidden=!tg;if(tg){const s=T(tg[tog?1:0]);tgl.textContent=s;tgl.setAttribute('aria-label',s.replace(/^[⇄＋−] ?/,''))}
   if(L.btn){tgl.style.left=(L.btn.x/L.W*100)+'%';tgl.style.top=(L.btn.y/L.H*100)+'%'}
 }
-let raf=0,last=0,paused=!!opts.paused,dead=false;
+let raf=0,paused=!!opts.paused,dead=false;
 function frame(dt){T0+=dt;TT+=dt;const m=MODES[step];m.frame&&m.frame(T0,dt,TT);sweep()}
-function loop(now){const dt=Math.max(0,Math.min(0.05,(now-last)/1000||0));last=now;frame(dt);raf=requestAnimationFrame(loop)}
-function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
-  step=i;cancelAnimationFrame(raf);clearPool();T0=0;TT=0;tog=false;
+function loop(now){
+  const dt=advancePlayback(now,step===3||step===4?TT:T0);
+  if(dt>0){frame(dt);}
+  raf=requestAnimationFrame(loop);
+}
+function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
+  const previousStep=step;step=i;cancelAnimationFrame(raf);clearPool();T0=0;TT=0;if(target===undefined&&i!==previousStep)tog=false;
   applyVis();reset();(E.fits||[]).forEach(a=>fit(a[0],a[1]));
   const m=MODES[i];m.enter&&m.enter();
-  if(reduce){const lim=m.still==null?3:m.still;for(let t=0;t<lim;t+=1/30)frame(1/30);return}
-  frame(0);go();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;
+  const limit=target??(reduce?(m.still==null?3:m.still):0);
+  frame(0);
+  for(let t=0;t<limit;){const dt=Math.min(1/30,limit-t);frame(dt);t+=dt}
+  go();
 }
-tgl.addEventListener('click',()=>{tog=!tog;TT=0;const m=MODES[step];m.toggle&&m.toggle(tog);applyVis();if(reduce){const lim=m.still==null?3:m.still;clearPool();for(let t=0;t<lim;t+=1/30)frame(1/30)}});
+tgl.addEventListener('click',()=>{tog=!tog;TT=0;const m=MODES[step];m.toggle&&m.toggle(tog);applyVis();resetPlayback();if(reduce){const lim=m.still==null?3:m.still;clearPool();for(let t=0;t<lim;t+=1/30)frame(1/30)}});
 function label(){svg.setAttribute('aria-label',T(ARIA))}
 function setup(){L=layout(mq.matches);svg.innerHTML='';E={};POOL.clear();SEEN=new Set();svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);build();E.pk=el('g',{});MODES=modes();label();if(opts.onLayout)opts.onLayout(L.W/L.H,L.m)}
-function rebuild(){setup();enter(step)}
+function rebuild(){
+  const position=paused&&true?(step===3||step===4?TT:T0):undefined,beat=settledIndex(position);
+  setup();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 setup();
 const ctrl={
+  beats(){return activeBeats},
+  time(){return step===3||step===4?TT:T0},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(6-1,i)))},
   pause(){paused=true;cancelAnimationFrame(raf)},
   resume(){if(!paused)return;paused=false;go()},

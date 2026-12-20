@@ -35,7 +35,18 @@
     {"kind":"alert","note":["服务症状触发告警，GPU 指标辅助诊断","Service symptoms alert. GPU metrics add context"]}
   ];
 
+  const playbackCues = [
+    [{"s":0.15,"t":1.57,"label":["GPU 节点、推理网关、推理引擎 → 遥测采集","GPU Nodes, Gateway, Engine → Collector"]},{"s":1.75,"t":2.67,"label":["遥测采集 → 观测视图","Collector → Observability"]}],
+    null,
+    [{"s":0.1,"t":0.99,"label":["推理请求 → 网关","Inference Call → Gateway"]},{"s":1,"t":2.82,"label":["网关 → 引擎、网关 → 服务指标、引擎 → 服务指标","Gateway → Engine · Gateway → Service Metrics · Engine → Service Metrics"]}],
+    [{"s":0.1,"t":2.52,"label":["按标签和归属关系汇总","Aggregate by labels and ownership"]}],
+    null,
+    [{"s":0.7,"t":1.92,"label":["GPU 指标 → 服务告警视图","GPU Metrics → Service Alert"]},{"s":2.15,"t":3.07,"label":["持续超阈值 → 服务告警视图","Breach Holds → Service Alert"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const compact = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let current = 0, frame, last, elapsed, svg, movers, marks;
@@ -212,8 +223,17 @@
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 4.6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, Math.min((now - last) / 1000, .05));
+      elapsed += advancePlayback(Math.max(0, Math.min((now - last) / 1000, .05)));
       last = now;
       paint(elapsed % 4.6);
       frame = requestAnimationFrame(tick);
@@ -229,7 +249,7 @@
 
     function show(index) {
       current = Math.max(0, Math.min(scenes.length - 1, index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       movers = [];
       marks = new Set();
       cursor = null;
@@ -257,6 +277,19 @@
     document.addEventListener('ss-lang', rebuild);
     onLayout?.(ratio(), compact.matches);
     const controller = {
+      time() { return elapsed % 4.6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (4.6);
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed % 4.6, false);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { if (paused) { paused = false; resumeFrames(); } },

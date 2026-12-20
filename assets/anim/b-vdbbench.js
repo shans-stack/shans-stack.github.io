@@ -2,7 +2,17 @@
   const id = 'b-vdbbench';
   const ns = 'http://www.w3.org/2000/svg';
 
+  const playbackCues = [
+    [{"s":0,"t":0,"label":["查询向量","Query Vector"]},{"s":0,"t":1.92,"label":["查询向量 → 向量索引 → Top-K 结果","Query Vector → Vector Index → Top-K Results"]}],
+    [{"s":0,"t":0,"label":["装载数据","Load Data"]},{"s":0,"t":1.92,"label":["装载数据 → 构建索引 → 开始查询","Load Data → Build Index → Run Searches"]}],
+    [{"s":0,"t":1.57,"label":["用参考近邻核对检索结果","Compare Returned Neighbors with the Reference Set"]}],
+    [{"s":0,"t":2.65,"label":["A、B、C → ●","A, B, C → ●"]}],
+    [{"s":0,"t":0,"label":["对齐召回要求","Match Recall"]},{"s":0,"t":1.92,"label":["对齐召回要求 → 核对查询条件 → 比较吞吐与延迟","Match Recall → Match Search Setup → Read QPS and Latency"]}]
+  ];
+
   function mount(host, { onLayout } = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(ns, 'svg');
@@ -115,10 +125,19 @@
     function ratio() { return width / height; }
     function paint(t) { updates.forEach(update => update(t)); }
     function stop() { cancelAnimationFrame(frame); frame = 0; }
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 5.1, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
       const delta = Math.max(0, now - last);
       last = now;
-      elapsed = Math.min(5100, elapsed + delta);
+      elapsed = Math.min(5100, elapsed + advancePlayback(delta));
       paint(elapsed / 1000);
       frame = elapsed < 5100 ? requestAnimationFrame(tick) : 0;
     }
@@ -130,7 +149,7 @@
     function show(index) {
       stop();
       current = Math.max(0, Math.min(scenes.length - 1, index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       updates = [];
       labels = [];
       svg.replaceChildren();
@@ -156,6 +175,19 @@
     layout();
 
     const controller = {
+      time() { return elapsed / 1000; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (Math.min(seconds, 5.1)) * 1000;
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed / 1000);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() { paused = true; stop(); },
       resume() { paused = false; start(); },

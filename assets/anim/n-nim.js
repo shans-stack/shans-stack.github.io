@@ -72,7 +72,17 @@ const ICONS = {
   "layers": "M1 5L9 0l8 5-8 5Z M1 9l8 5 8-5 M1 13l8 5 8-5"
 };
 
+const playbackCues = [
+  [{"s":0.18,"t":0.94,"label":["应用 → NIM 容器","Application → NIM Container"]},{"s":1.04,"t":1.8,"label":["NIM 容器 → GPU","NIM Container → GPU"]}],
+  [{"s":0.18,"t":0.94,"label":["GPU 环境 → NIM 配置选择","GPU Environment → NIM Profile Selection"]},{"s":1.03,"t":1.79,"label":["NIM 配置选择 → 匹配配置","NIM Profile Selection → Matching Profile"]}],
+  [{"s":0.18,"t":0.94,"label":["本地模型文件 → NIM 容器","Local Model Files → NIM Container"]},{"s":1,"t":1.04,"label":["存活 · 已就绪","Live · ready"]},{"s":1.12,"t":1.87,"label":["NIM 容器 → 推理流量","NIM Container → Inference Traffic"]},{"s":1.9,"t":1.94,"label":["允许分发","Routing enabled"]}],
+  [{"s":0.18,"t":0.94,"label":["应用 → NIM 代理","Application → NIM Proxy"]},{"s":0.99,"t":1.75,"label":["NIM 代理 → 推理引擎","NIM Proxy → Inference Engine"]},{"s":1.96,"t":2.72,"label":["推理引擎 → NIM 代理","Inference Engine → NIM Proxy"]},{"s":2.79,"t":3.54,"label":["NIM 代理 → 应用","NIM Proxy → Application"]},{"s":3.57,"t":3.61,"label":["收到生成文本","Text received"]}],
+  [{"s":0.18,"t":0.94,"label":["应用请求 → 托管端点","Application Request → Hosted Endpoint"]}]
+];
+
 function mount(host, options = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const compact = matchMedia("(max-width: 640px)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -219,8 +229,17 @@ function mount(host, options = {}) {
     options.onLayout?.(view, mobile);
   }
 
+  function playbackSpec() {
+    const list = playbackCues[index];
+    return list?.length ? {T: end, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function tick(now) {
-    elapsed += Math.min(.05, Math.max(0, (now - last) / 1000));
+    elapsed += advancePlayback(Math.min(.05, Math.max(0, (now - last) / 1000)));
     last = now;
     const time = elapsed % end;
     paint(time);
@@ -236,7 +255,7 @@ function mount(host, options = {}) {
 
   function draw() {
     build();
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     paint(reduced.matches ? end : 0, reduced.matches);
     run();
   }
@@ -246,6 +265,19 @@ function mount(host, options = {}) {
   draw();
 
   const control = {
+    time() { return elapsed % end; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = seconds % (end);
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed % end, false);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) {
       index = Math.max(0, Math.min(SCENES.length - 1, i));
       draw();

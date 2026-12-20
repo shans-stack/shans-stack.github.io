@@ -209,7 +209,19 @@
     };
   }
 
+  const playbackCues = [
+    null,
+    [{"s":0.6,"t":0.64,"label":["源路径映射到卫星 B","Map the Origin Path to Satellite B"]},{"s":1.75,"t":1.79,"label":["源路径映射到卫星 C","Map the Origin Path to Satellite C"]}],
+    [{"s":0.4,"t":1.35,"label":["本地客户端 → 卫星集群","Local Client → Satellite Cluster"]},{"s":1.35,"t":2.7,"label":["卫星集群 → 跨站点","Satellite Cluster → Intersite"]},{"s":2.7,"t":4.25,"label":["跨站点 → 卫星集群","Intersite → Satellite Cluster"]},{"s":4.25,"t":6.14,"label":["卫星集群 → 本地客户端、跨站点 → 卫星集群","Satellite Cluster → Local Client · Intersite → Satellite Cluster"]}],
+    [{"s":3.4,"t":5.39,"label":["站点 A、站点 B → 同步目标","Site A, Site B → Sync Target"]}],
+    [{"s":0.35,"t":1.25,"label":["本地客户端 → 卫星集群","Local Client → Satellite Cluster"]},{"s":1.25,"t":2.29,"label":["卫星集群 → 本地客户端","Satellite Cluster → Local Client"]},{"s":3.65,"t":4.6,"label":["本地客户端 → 卫星集群","Local Client → Satellite Cluster"]},{"s":4.6,"t":5.65,"label":["卫星集群 → 跨站点","Satellite Cluster → Intersite"]},{"s":5.65,"t":6.8,"label":["跨站点 → 卫星集群","Intersite → Satellite Cluster"]},{"s":6.8,"t":7.79,"label":["卫星集群 → 本地客户端","Satellite Cluster → Local Client"]}],
+    [{"s":0.6,"t":1.65,"label":["客户端写入 → 卫星 B","Client Write → Satellite B"]},{"s":1.65,"t":3.69,"label":["卫星 B → 源站点 A","Satellite B → Origin A"]},{"s":4.05,"t":5.6,"label":["源站点 A → 卫星 B","Origin A → Satellite B"]},{"s":5.6,"t":6.59,"label":["卫星 B → 客户端写入","Satellite B → Client Write"]}],
+    [{"s":0.4,"t":1.6,"label":["卫星缓存 → 活动目录","Satellite Cache → Live Directory"]},{"s":1.6,"t":3.54,"label":["活动目录 → 卫星缓存","Live Directory → Satellite Cache"]},{"s":3.7,"t":5.84,"label":["源端快照 → 远端恢复点","Snapshot → Recovery Point"]}]
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const layout = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(NS, 'svg');
@@ -262,18 +274,27 @@
         : tile(0, 0);
       return t => {
         const p = (t - start) / (end - start);
-        if (p < 0 || p >= 1) {
+        if (p < 0 || t > end + .12) {
           visible(block, 0);
           return;
         }
-        const pt = path.getPointAtLength(distance * (reverse ? 1 - p : p));
+        const pt = path.getPointAtLength(distance * (reverse ? Math.max(0, 1 - p) : Math.min(1, p)));
         block.setAttribute('transform', 'translate(' + pt.x + ' ' + pt.y + ')');
-        visible(block, Math.min(1, p * 10, (1 - p) * 10));
+        visible(block, p >= 1 ? .85 : Math.min(1, p * 10, (1 - p) * 10));
       };
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 9, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(time, delta * playbackRate, playbackSpec());
+    }
+
     function play(now) {
-      time += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      time += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
       last = now;
       frame(time % 9);
       raf = requestAnimationFrame(play);
@@ -306,9 +327,22 @@
     for (const query of [layout, reduced]) query.addEventListener('change', rebuild);
     document.addEventListener('ss-lang', rebuild);
     host.__anim = {
+      time() { return time % 9; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        time = seconds % (9);
+        beatClock.reset();
+        last = performance.now();
+        frame(time % 9);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         step = Math.max(0, Math.min(steps.length - 1, i));
-        time = 0;
+        (time = 0, beatClock.reset());
         rebuild();
       },
       pause() {

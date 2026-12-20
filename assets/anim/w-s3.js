@@ -41,7 +41,18 @@
     return {width, height, boxes: positions.map(([x,y], i) => ({x,y,w:widths[i],h}))};
   }
 
+  const playbackCues = [
+    [{"s":0,"t":1.02,"label":["S3 客户端 → S3 服务","S3 Client → S3 Service"]},{"s":1.04,"t":2.08,"label":["S3 服务 → 文件系统","S3 Service → Filesystem"]}],
+    [{"s":0,"t":1,"label":["存储桶 → S3 服务","Bucket → S3 Service"]},{"s":1,"t":2.04,"label":["S3 服务 → 已有目录","S3 Service → Existing Directory"]}],
+    [{"s":0,"t":0,"label":["PUT 写入","PUT Object"]},{"s":0,"t":0.82,"label":["S3 客户端 → S3 服务","S3 Client → S3 Service"]},{"s":0.82,"t":1.86,"label":["S3 服务 → 文件","S3 Service → File"]},{"s":2,"t":2,"label":["GET 读取","GET Object"]},{"s":2,"t":2.6,"label":["S3 客户端 → S3 服务","S3 Client → S3 Service"]},{"s":2.6,"t":3.5,"label":["文件 → S3 服务","File → S3 Service"]},{"s":3.5,"t":4.39,"label":["S3 服务 → S3 客户端","S3 Service → S3 Client"]}],
+    [{"s":0,"t":0.8,"label":["S3 客户端 → S3 服务","S3 Client → S3 Service"]},{"s":0.8,"t":1.5,"label":["S3 服务 → IAM 策略","S3 Service → IAM Policy"]},{"s":1.5,"t":2.24,"label":["IAM 策略 → S3 服务","IAM Policy → S3 Service"]},{"s":2.4,"t":3.44,"label":["S3 服务 → 目标对象","S3 Service → Target Object"]}],
+    [{"s":0,"t":2.21,"label":["同一文件 → S3 服务、同一文件 → POSIX 客户端、S3 服务 → S3 客户端、POSIX 客户端 → 文件应用","One File → S3 Service · One File → POSIX Client · S3 Service → S3 Client · POSIX Client → File Application"]}]
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const ns = 'http://www.w3.org/2000/svg';
     const mq = matchMedia('(max-width: 640px)');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -89,12 +100,13 @@
     function render(time) {
       routes.forEach(({trace, arrow, packet, length, start, end}) => {
         const active = start <= time && time < end;
-        const done = time >= end && (!alternatives || motion.matches || time < end+.35);
+        const done = time >= end && (!alternatives || (motion.matches && !manualFrame) || time < end+.35);
         trace.classList.toggle(cls('done'), done || active);
         arrow.classList.toggle(cls('done'), done || active);
-        packet.style.opacity = active ? 1 : 0;
-        if (active) {
-          const p = trace.getPointAtLength(length * (time-start)/(end-start));
+        const landed = time >= end && time <= end + .12;
+        packet.style.opacity = active || landed ? 1 : 0;
+        if (active || landed) {
+          const p = trace.getPointAtLength(length * Math.min(1, (time-start)/(end-start)));
           packet.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ')');
         }
       });
@@ -114,8 +126,17 @@
       });
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: period, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function loop(now) {
-      elapsed += Math.min(.08, Math.max(0, (now-last)/1000));
+      elapsed += advancePlayback(Math.min(.08, Math.max(0, (now-last)/1000)));
       last = now;
       render(elapsed % period);
       raf = requestAnimationFrame(loop);
@@ -181,7 +202,7 @@
       ]));
       el('text', {x:w/2,y:h-19,class:cls('note')}).textContent = note;
       period = scene.period || Math.max(...routes.map(route => route.end)) + 1.15;
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       render(motion.matches ? period-.1 : 0);
       if (opts.onLayout) opts.onLayout(width/height, mobile);
       start();
@@ -191,6 +212,20 @@
     motion.addEventListener('change', build);
     document.addEventListener('ss-lang', build);
     const ctrl = {
+      time() { return elapsed % period; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (period);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { render(elapsed % period); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { step = Math.max(0, Math.min(scenes.length-1, i)); build(); },
       pause() { paused = true; cancelAnimationFrame(raf); },
       resume() { if (paused) { paused = false; start(); } },

@@ -13,6 +13,28 @@ var EN={"服务器 ": "Server ", "应用内存": "App RAM", "内核缓冲区": "
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 function T(s){return lang()==='en'&&EN[s]!==undefined?EN[s]:s}
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 1: {
+      return {T:7,list:[
+        {s:0.5,t:1.75,label:lang()==='en'?"The sender copies data into its kernel buffer":"发送端复制到内核缓冲区"},
+        {s:2,t:3.74,label:lang()==='en'?"Data reaches the receiver kernel over the NICs":"数据经网卡到达接收端内核"},
+        {s:3.8,t:5.08,label:lang()==='en'?"The receiver copies data into application memory":"接收端复制到应用内存"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 const NS='http://www.w3.org/2000/svg';
 host.classList.add('ra');host.innerHTML='';
@@ -345,10 +367,14 @@ function setNet(n,flash){
 }
 btn.addEventListener('click',()=>setNet(net==='ib'?'roce':'ib',true));
 
-let raf=0,last=0,paused=!!opts.paused,dead=false;
-function loop(now){const dt=Math.min(0.05,Math.max(0,(now-last)/1000||0));last=now;tick(dt);render();raf=requestAnimationFrame(loop)}
-function run(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+let raf=0,paused=!!opts.paused,dead=false;
+function loop(now){
+  const dt=advancePlayback(now,S.t);
+  if(dt>0){tick(dt);render();}
+  raf=requestAnimationFrame(loop);
+}
+function run(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);
   if(S)S.pk.forEach(p=>p.el.remove());
   newSim();E.pk.style.opacity=1;
@@ -356,14 +382,23 @@ function enter(i){
   if(i===5)setNet(net,false);
   applyVis();
   MODES[i].enter&&MODES[i].enter();
-  if(reduce){const lim=[0,1.0,8,2.6,6,1.6][i];for(let t=0;t<lim;t+=1/60)tick(1/60);render();return}
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;
+  const limit=target??(reduce?([0,1.0,8,2.6,6,1.6][i]):0);
+  for(let t=0;t<limit;){const dt=Math.min(1/60,limit-t);tick(dt);t+=dt}
   render();run();
 }
-function rebuild(){L=layout(mq.matches);build();svg.setAttribute('aria-label',T('两台服务器之间传数据：TCP 与 RDMA 的路径和 CPU 负担'));if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);enter(step)}
+function rebuild(){
+  const position=paused&&true?(S.t):undefined,beat=settledIndex(position);
+  L=layout(mq.matches);build();svg.setAttribute('aria-label',T('两台服务器之间传数据：TCP 与 RDMA 的路径和 CPU 负担'));if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 L=layout(mq.matches);build();svg.setAttribute('aria-label',T('两台服务器之间传数据：TCP 与 RDMA 的路径和 CPU 负担'));if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);
 const ctrl={
+  beats(){return activeBeats},
+  time(){return S.t},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(5,i)))},
   pause(){paused=true;cancelAnimationFrame(raf)},
   resume(){if(!paused)return;paused=false;run()},

@@ -108,7 +108,18 @@ const scenes = [
 const SIZE = [[900, 350], [360, 410]];
 let serial = 0;
 
+const playbackCues = [
+  [{"s":0.35,"t":1.79,"label":["作业申请 → 等待队列","Job submission → Pending queue"]}],
+  [{"s":0.4,"t":1.99,"label":["单节点需要两块 GPU → 节点 C","Two GPUs, one node → Node C"]}],
+  [{"s":0.9,"t":0.94,"label":["资源释放","Resources freed"]},{"s":1,"t":2.49,"label":["较高优先级 → 同一组 GPU","Higher priority → Shared GPU group"]}],
+  [{"s":0.76,"t":0.935,"label":["可用空档","Free gap"]},{"s":0.95,"t":0.99,"label":["短作业","Short job"]},{"s":2.2,"t":2.4,"label":["大作业","Large job"]}],
+  [{"s":0.33,"t":1.17,"label":["Job 控制器 → 调度器","Job controller → Scheduler"]},{"s":1.33,"t":2.34,"label":["调度器 → 可行节点","Scheduler → Feasible node"]}],
+  [{"s":0.3,"t":0.99,"label":["工作负载 → 批队列","Workload → Batch queue"]},{"s":1.25,"t":2.05,"label":["批队列 → 节点调度器","Batch queue → Node scheduler"]},{"s":2.23,"t":2.96,"label":["节点调度器 → 执行节点","Node scheduler → Worker node"]}]
+];
+
 function mount(host, opts = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const screen = matchMedia('(max-width: 640px)');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -127,8 +138,17 @@ function mount(host, opts = {}) {
     last = null;
   }
 
+  function playbackSpec() {
+    const list = playbackCues[current];
+    return list?.length ? {T: duration / 1000, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+  }
+
   function play(now) {
-    elapsed += last === null ? 0 : Math.max(0, now - last);
+    elapsed += advancePlayback(last === null ? 0 : Math.max(0, now - last));
     last = now;
     paint(elapsed % duration, true);
     frame = requestAnimationFrame(play);
@@ -140,7 +160,7 @@ function mount(host, opts = {}) {
 
   function build() {
     stop();
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     const mobile = screen.matches;
     const [width, height] = SIZE[+mobile];
     const use = pair => pair[+mobile];
@@ -234,6 +254,19 @@ function mount(host, opts = {}) {
   }
 
   const ctl = {
+    time() { return (elapsed / 1000) % (duration / 1000); },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = (seconds % (duration / 1000)) * 1000;
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed % duration, true);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) { current = Math.max(0, Math.min(scenes.length - 1, i)); build(); },
     pause() { paused = true; stop(); },
     resume() { paused = false; run(); },

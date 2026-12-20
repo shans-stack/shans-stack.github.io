@@ -60,7 +60,17 @@
     return el;
   }
 
+  const playbackCues = [
+    [{"s":0.42,"t":1.06,"label":["vLLM → KV 连接器","vLLM → KV Connector"]},{"s":1.06,"t":1.74,"label":["KV 连接器 → LMCache","KV Connector → LMCache"]}],
+    [{"s":0.42,"t":1.06,"label":["输入 token → 缓存索引","Prompt Tokens → Cache Index"]},{"s":1.06,"t":1.74,"label":["缓存索引 → 缓存块 A","Cache Index → Cached Chunk A"]}],
+    [{"s":0.42,"t":1.06,"label":["GPU → 主机内存","GPU → Host Memory"]},{"s":1.06,"t":1.74,"label":["主机内存 → 存储后端","Host Memory → Storage Backend"]}],
+    [{"s":0.42,"t":1.06,"label":["存储后端 → 主机内存","Storage Backend → Host Memory"]},{"s":1.06,"t":1.74,"label":["主机内存 → GPU","Host Memory → GPU"]}],
+    [{"s":0.42,"t":1.06,"label":["缓存查找 → 预填充","Cache Lookup → Prefill"]},{"s":1.06,"t":1.74,"label":["预填充 → LMCache","Prefill → LMCache"]}]
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     host.classList.add(id + '-anim');
     const svg = element(host, 'svg', { role: 'img' });
     const media = matchMedia('(max-width: 640px)');
@@ -197,8 +207,17 @@
       paint(motion.matches ? Math.max(0, duration - 1) : elapsed);
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: duration, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, (now - last) / 1000);
+      elapsed += advancePlayback(Math.max(0, (now - last) / 1000));
       last = now;
       if (duration && elapsed >= duration) elapsed %= duration;
       paint(elapsed);
@@ -214,13 +233,26 @@
     }
 
     function rebuild() {
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       draw();
       if (opts.onLayout) opts.onLayout(ratio(), media.matches);
       play();
     }
 
     const control = {
+      time() { return elapsed % duration; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (duration);
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         step = Math.max(0, Math.min(scenes.length - 1, i));
         rebuild();

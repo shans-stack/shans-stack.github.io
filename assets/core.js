@@ -4,6 +4,30 @@
 var SS=window.SS=window.SS||{};
 SS.root=window.SS_ROOT||'';
 SS.url=function(p){return SS.root+(p||'')};
+/* Args and return value use scene seconds. Dwell consumes scaled time
+   while the renderer keeps displaying the exact landed frame. */
+SS.beatClock=function(){
+  var remaining=0;
+  return {
+    reset:function(){remaining=0},
+    advance:function(t,dt,beats){
+      if(!beats||dt<=0)return Math.max(0,dt);
+      var held=Math.min(remaining,dt);
+      remaining-=held;
+      dt-=held;
+      if(!dt)return 0;
+      var pos=beats.T?t%beats.T:t;
+      for(var beat of beats.list){
+        var distance=beat.t-pos;
+        if(distance>1e-7&&distance<=dt){
+          remaining=Math.max(0,0.68-(dt-distance));
+          return distance;
+        }
+      }
+      return dt;
+    }
+  };
+};
 /* 讲稿功能还没做完，先整体隐藏：首页讲稿区、地图上方的讲稿选择与编辑路线、导航「讲稿」、知识点页的「讲稿：」。改成 true 就放出来。 */
 SS.TALKS=false;
 if(!SS.TALKS)document.documentElement.classList.add('no-talks');
@@ -63,6 +87,25 @@ window.ssSetLang=function(v){if(!okLang(v))return;var was=window.SS_LANG;putLang
   if(was==='tw'&&v!=='tw'){location.reload();return}/* 繁体是整页转换出来的，切回别的语言最稳是重新载入 */
   apply(v)};
 window.SS_LANG=getLang();
+/* Mark outbound article and source links, including content rebuilt on language changes. */
+function markOutboundLinks(root){
+  if(root.nodeType!==1||root.namespaceURI!=='http://www.w3.org/1999/xhtml')return;
+  const anchors=root.matches('a[href]')?[root]:root.querySelectorAll('a[href]');
+  for(const a of anchors){
+    const raw=a.getAttribute('href');
+    let dest;
+    if(/^(https?:)?\/\//i.test(raw)){try{dest=new URL(raw,document.baseURI)}catch{}}
+    const external=dest&&dest.origin!==location.origin&&dest.hostname!=='shans-stack.github.io';
+    if(external){
+      a.dataset.externalHost=dest.hostname.replace(/^www\./,'');
+      a.target='_blank';a.relList.add('noopener','noreferrer');
+      a.setAttribute('aria-description',SS.lang()==='en'?'External link, opens in a new tab':'外部链接，在新标签页打开');
+    }else if(a.hasAttribute('data-external-host')){
+      delete a.dataset.externalHost;a.removeAttribute('target');a.removeAttribute('aria-description');
+      a.relList.remove('noopener','noreferrer');
+    }
+  }
+}
 document.addEventListener('DOMContentLoaded',function(){
   var b=document.querySelector('[data-lang-toggle]'),g;
   if(b){g=document.createElement('div');g.className='langs';g.setAttribute('role','group');g.setAttribute('aria-label','语言 / Language');g.setAttribute('data-noconv','');
@@ -99,6 +142,14 @@ document.addEventListener('DOMContentLoaded',function(){
     dd.appendChild(bt);dd.appendChild(mn);tp.replaceWith(dd);
   }
   apply(getLang());
+  markOutboundLinks(document.body);
+  new MutationObserver(function(records){
+    for(const record of records){
+      if(record.type==='attributes')markOutboundLinks(record.target);
+      else record.addedNodes.forEach(markOutboundLinks);
+    }
+  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['href']});
+  document.addEventListener('ss-lang',function(){markOutboundLinks(document.body)});
 });
 SS.lang=function(){return window.SS_LANG==='en'?'en':'zh'};
 SS.L=function(zh,en){return SS.lang()==='en'?en:zh};
@@ -150,6 +201,36 @@ function readingHref(path){
   return SS.url(path)+(p.size?'?'+p:'');
 }
 SS.termHref=function(id){return readingHref('glossary/index.html')+(id?'#'+encodeURIComponent(id):'')};
+// Stations own their titles; glossary entries own aliases and their related station.
+SS.searchEntries=function(query,terms=SS.terms){
+  const norm=value=>String(value||'').normalize('NFKC').toLowerCase().trim().replace(/[\s_-]+/g,' ');
+  const key=norm(query);
+  if(!key)return [];
+  const hits=new Map();
+  function add(page,hash,title,note,score){
+    const target=page+hash;
+    if(!hits.has(target)||hits.get(target).score>score)hits.set(target,{page,hash,title,note,score});
+  }
+  function match(names){
+    const values=names.map(norm);
+    if(values.includes(key))return 0;
+    return values.some(v=>v.includes(key))?1:-1;
+  }
+  for(const [id,s] of Object.entries(SS.stations)){
+    if(s.st!=='live'||!s.page)continue;
+    const found=match([id,s.zh,s.en,...(s.t||[]),...(s.kw||[])]);
+    if(found>=0)add(s.page,'',SS.title(id),SS.lang()==='en'?SS.flat(s.zh):SS.flat(s.en),found?3:0);
+  }
+  for(const [id,t] of Object.entries(terms||{})){
+    const found=match([id,t.zh,t.en,...(t.alias||[])]);
+    if(found<0)continue;
+    add('glossary/index.html','#'+id,t.en,SS.L('术语','Glossary'),found?4:1);
+    const related=SS.stations[t.see];
+    if(found===0&&related?.st==='live'&&related.page)
+      add(related.page,'',SS.title(t.see),SS.L('相关文章','Related article')+' · '+t.en,2);
+  }
+  return [...hits.values()].sort((a,b)=>a.score-b.score);
+};
 SS.termSee=function(term){var s=SS.stations[term.see];return s&&s.st==='live'&&s.page?readingHref(s.page):''};
 /* 厂商 logo（data/maps.js 的 SS.brands）。id 没有对应 logo（如 generic）时返回空串。
    cls 定用在哪：tm-lg 首页专题入口、mh-lg 专题图页头、cr-lg 知识点页面包屑，尺寸在 site.css。 */
@@ -173,7 +254,7 @@ SS.renderCols=function(el,mapId,primary){if(!el)return;var L=SS.L,m=SS.mapById[m
     /* 这一节的站都归到了别的节时，列出它们并注明在哪一节，免得出现空节 */
     if(!ids.length)body=SS.onLine(lid,mapId).map(function(id){var to=null;m.lines.forEach(function(x){if(!to&&x!==lid&&SS.onLine(x,mapId).indexOf(id)>=0)to=x});
       return '<li class="see"><a href="#ln-'+(to||lid)+'"><span class="n">'+SS.esc(SS.title(id))+'</span><span class="m">'+L('见「','See “')+SS.esc(SS.lineName(to||lid))+L('」','”')+'</span></a></li>'}).join('');
-    return '<div class="col" id="ln-'+lid+'" style="--lc:'+SS.lc(lid)+'"><h3>'+SS.sym(lid)+'<span>'+SS.esc(SS.lineName(lid))+'</span></h3><p class="d">'+SS.esc(SS.T(SS.line[lid].d))+'</p><ul>'+
+    return '<div class="col" id="ln-'+lid+'" style="--lc:'+SS.lc(lid)+'"><h3>'+SS.sym(lid)+'<span>'+SS.esc(SS.lineName(lid))+'</span></h3>'+(SS.line[lid].d?'<p class="d">'+SS.esc(SS.T(SS.line[lid].d))+'</p>':'')+'<ul>'+
       body+'</ul></div>'}).join('')};
 /* 专题图页头的切换条：总图 · VAST · DDN · …，当前这张加粗不链接，点别的直接跳过去 */
 SS.renderMapSwitch=function(el,cur){if(!el)return;

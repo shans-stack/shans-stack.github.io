@@ -87,7 +87,17 @@
   ];
   const views = [[760, 320], [352, 400]];
 
+  const playbackCues = [
+    [{"s":0.15,"t":0.97,"label":["节点 A → Quantum-X800","Node A → Quantum-X800"]},{"s":1.15,"t":1.97,"label":["Quantum-X800 → 节点 B","Quantum-X800 → Node B"]}],
+    [{"s":0.25,"t":1.07,"label":["入口交换机 → 路径 B","Ingress Switch → Path B"]},{"s":1.3,"t":2.12,"label":["路径 B → 出口交换机","Path B → Egress Switch"]}],
+    [{"s":0.1,"t":0.92,"label":["节点 A、节点 B → Quantum-X800","Node A, Node B → Quantum-X800"]},{"s":1.35,"t":1.815,"label":["查看Quantum-X800","Highlight Quantum-X800"]},{"s":2.3,"t":3.12,"label":["Quantum-X800 → 节点 A、节点 B","Quantum-X800 → Node A, Node B"]}],
+    [{"s":0.15,"t":0.97,"label":["节点 A → Quantum-X800","Node A → Quantum-X800"]},{"s":1.15,"t":1.97,"label":["Quantum-X800 → 节点 B","Quantum-X800 → Node B"]},{"s":2.4,"t":3.22,"label":["Quantum-X800 → UFM","Quantum-X800 → UFM"]}],
+    [{"s":0.3,"t":0.765,"label":["查看Quantum-2 ConnectX-7","Highlight Quantum-2 ConnectX-7"]},{"s":1.55,"t":2.015,"label":["查看Quantum-X800 ConnectX-8 / ConnectX-9","Highlight Quantum-X800 ConnectX-8 / ConnectX-9"]},{"s":2.8,"t":3.265,"label":["查看Quantum-X Photonics","Highlight Quantum-X Photonics"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const layout = matchMedia("(max-width: 640px)");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const ns = "http://www.w3.org/2000/svg";
@@ -156,9 +166,10 @@
       const distance = path.getTotalLength();
       effects.push((time, still) => {
         const phase = (time - start) / 0.78;
-        block.style.opacity = still ? 0 : Math.max(0, Math.min(1, phase * 9, (1 - phase) * 9));
-        if (!still && phase > 0 && phase < 1) {
-          const p = path.getPointAtLength(distance * phase);
+        const landed = phase >= 1 && phase <= 1.15;
+        block.style.opacity = still ? 0 : landed ? .85 : Math.max(0, Math.min(1, phase * 9, (1 - phase) * 9));
+        if (!still && phase > 0 && (phase < 1 || landed)) {
+          const p = path.getPointAtLength(distance * Math.min(1, phase));
           block.setAttribute("transform", "translate(" + p.x + " " + p.y + ")");
         }
       });
@@ -217,8 +228,17 @@
       for (const effect of effects) effect(elapsed % 5.1, still);
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 5.1, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += last === null ? 0 : Math.max(0, Math.min(50, now - last)) / 1000;
+      elapsed += advancePlayback(last === null ? 0 : Math.max(0, Math.min(50, now - last)) / 1000);
       last = now;
       render(false);
       raf = requestAnimationFrame(tick);
@@ -236,7 +256,7 @@
 
     function rebuild() {
       stop();
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       draw();
       render(motion.matches);
       if (onLayout) onLayout(ratio(), layout.matches);
@@ -249,6 +269,19 @@
     rebuild();
 
     return {
+      time() { return elapsed % 5.1; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.1);
+        beatClock.reset();
+        last = performance.now();
+        render(false);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         step = Math.max(0, Math.min(scenes.length - 1, i));
         rebuild();

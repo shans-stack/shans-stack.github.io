@@ -5,7 +5,17 @@ const ns='http://www.w3.org/2000/svg';
 const note=['示意，不代表实测数字','Schematic, not measured'];
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 
+const playbackCues = [
+  [{"s":0,"t":2.04,"label":["EXAScaler → 文件数据、EXAScaler → Insight","EXAScaler → File Data · File System → Insight"]}],
+  [{"s":0,"t":1.44,"label":["查看健康状态与容量占用","Review Health and Capacity Usage"]}],
+  [{"s":0.15,"t":2.11,"label":["文件系统总量 → 数据吞吐很高、元数据活动升高","File System Totals → High Throughput, More Metadata I/O"]}],
+  null,
+  [{"s":0,"t":1.21,"label":["容量与健康 → 事件过滤","Monitoring Events → Event Filter"]},{"s":1.22,"t":2.42,"label":["事件过滤 → 未触发","Event Filter → Filtered"]},{"s":2.42,"t":3.64,"label":["容量与健康 → 事件过滤","Monitoring Events → Event Filter"]},{"s":3.66,"t":4.9,"label":["事件过滤 → 告警通知","Event Filter → Alert Notification"]}]
+];
+
 function mount(host,{paused=false,onLayout}={}){
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const viewport=matchMedia('(max-width: 640px)');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   const svg=document.createElementNS(ns,'svg');
@@ -77,8 +87,17 @@ function mount(host,{paused=false,onLayout}={}){
     }
     effects.forEach(effect=>effect(t,still));
   }
+  function playbackSpec() {
+    const list = playbackCues[step];
+    return list?.length ? {T: 5.8, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function frame(now){
-    elapsed+=Math.min(.08,Math.max(0,now-previous)/1000);
+    elapsed+=advancePlayback(Math.min(.08,Math.max(0,now-previous)/1000));
     previous=now;
     draw(elapsed%5.8,false);
     raf=requestAnimationFrame(frame);
@@ -183,7 +202,7 @@ function mount(host,{paused=false,onLayout}={}){
     svg.setAttribute('aria-label',T(scene[0]));
     scene[1]();
     label(svg,xy(36,20),H-18,note,'muted');
-    elapsed=0;
+    (elapsed=0, beatClock.reset());
     draw(motion.matches?4.45:0,motion.matches);
     play();
     onLayout?.(W/H,mobile);
@@ -192,6 +211,19 @@ function mount(host,{paused=false,onLayout}={}){
   motion.addEventListener('change',render);
   document.addEventListener('ss-lang',render);
   const control={
+    time() { return elapsed % 5.8; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = seconds % (5.8);
+      beatClock.reset();
+      previous = performance.now();
+      draw(elapsed % 5.8, false);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i){step=clamp(i,0,scenes.length-1);render()},
     pause(){paused=true;cancelAnimationFrame(raf)},
     resume(){if(paused){paused=false;play()}},

@@ -155,9 +155,34 @@
       options.onLayout?.(ratio(), compact);
     }
 
-    function paint(time) {
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 4.3;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed, false);
+    }
+
+    function paint(time, still = motion.matches) {
       const scene = scenes[step];
-      const still = motion.matches;
       const denied = step === 1 && (still || time >= 2.51);
       const picked = scene.picker && (still || time >= 2.23);
       if (showingResult !== (denied || picked)) {
@@ -173,19 +198,21 @@
       for (const {path, start, tone, marker, length} of packets) {
         const p = (time - start) / 0.68;
         const atEnd = tone === 'denied' && (still || (p >= 1 && time < 3.6));
-        const visible = atEnd || (!still && p >= 0 && p <= 1);
+        const landed = arrival(time, start + 0.68);
+        const visible = atEnd || landed || (!still && p >= 0 && p <= 1);
         marker.style.visibility = visible ? 'visible' : 'hidden';
         if (!visible) continue;
-        const progress = atEnd ? 1 : tone === 'return' ? 1 - p : p;
+        const traveled = Math.min(p, 1);
+        const progress = atEnd ? 1 : tone === 'return' ? 1 - traveled : traveled;
         const point = path.getPointAtLength(length * progress);
         marker.setAttribute('x', point.x - 5);
         marker.setAttribute('y', point.y - 5);
-        marker.style.opacity = atEnd ? '1' : Math.min(1, (1 - p) * 10);
+        marker.style.opacity = atEnd || landed ? 1 : Math.min(1, (1 - p) * 10);
       }
     }
 
     function tick(now) {
-      elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.05, Math.max(0, (now - last) / 1000)), settled);
       last = now;
       paint(elapsed % 4.3);
       frame = requestAnimationFrame(tick);
@@ -198,6 +225,8 @@
     }
     function reset() {
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       showingResult = null;
       draw();
       paint(0);
@@ -217,6 +246,10 @@
         delete host.__anim;
       },
       ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => step
     };
     mobile.addEventListener('change', reset);
@@ -226,6 +259,26 @@
     reset();
     return controller;
   }
+
+  const beatScenes = [
+    [
+      [0.14,1.572, "请求经统一网关到达模型端点", "The request reaches the model endpoint through the gateway"],
+      [1.82,3.252, "模型响应从网关返回应用", "The model response returns to the application through the gateway"]
+    ],
+    [
+      [0.14,1.572, "获准的请求进入模型端点", "An allowed call reaches the model endpoint"],
+      [1.82,2.572, "未获准请求停在网关", "The denied call stops at the gateway"]
+    ],
+    [
+      [0.14,1.572, "网关按模型名把请求送到对应后端", "The gateway sends the request to the matching model backend"]
+    ],
+    [
+      [0.14,2.952, "选择结果返回网关，网关按结果转发", "The gateway receives the endpoint selection and forwards the request"]
+    ],
+    [
+      [0.14,1.572, "新请求转到健康的备用后端", "New traffic goes to the healthy fallback backend"]
+    ]
+  ];
 
   window.SSAnim ||= {};
   window.SSAnim[id] = {steps: 5, mount};

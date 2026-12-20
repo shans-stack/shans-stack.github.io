@@ -79,12 +79,12 @@ const scenes = [
 const note = ['示意，不代表实测数字', 'Illustration without measured data'];
 const ns = 'http://www.w3.org/2000/svg';
 
-function mount(host, {onLayout} = {}) {
+function mount(host, {onLayout, paused = false} = {}) {
   const narrow = matchMedia('(max-width: 640px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const local = ([zh, en]) => window.SS.L(zh, en);
   const ratio = () => narrow.matches ? 356 / 430 : 920 / 310;
-  let step = 0, paused = false, frame, elapsed = 0, previous, nodes, routes;
+  let step = 0, frame, elapsed = 0, previous, nodes, routes;
 
   function draw(parent, tag, attributes, type, content) {
     const element = document.createElementNS(ns, tag);
@@ -156,6 +156,26 @@ function mount(host, {onLayout} = {}) {
     paint(reduced.matches ? 3.6 : elapsed);
   }
 
+  const frameClock = window.SS.beatClock();
+  let playbackRate = 1, settled = null;
+  const period = () => 4.4;
+  const playhead = () => elapsed % period();
+
+  function beats() {
+    const phase = beatScenes[step];
+    if (!phase) return null;
+    const english = window.SS_LANG === 'en';
+    return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+  }
+
+  function seek(seconds) {
+    if (!Number.isFinite(seconds)) return;
+    const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+    elapsed = t;
+    frameClock.reset();
+    paint(elapsed);
+  }
+
   function paint(time) {
     const arrived = new Set();
     for (const {group, path, packet, length, to, start} of routes) {
@@ -174,7 +194,7 @@ function mount(host, {onLayout} = {}) {
   }
 
   function tick(now) {
-    elapsed = (elapsed + Math.max(0, now - previous) / 1000) % 4.4;
+    elapsed = (elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, Math.max(0, now - previous) / 1000), settled)) % 4.4;
     previous = now;
     paint(elapsed);
     frame = requestAnimationFrame(tick);
@@ -199,7 +219,7 @@ function mount(host, {onLayout} = {}) {
   run();
 
   const animation = {
-    show(index) { step = index; elapsed = 0; rebuild(); run(); },
+    show(index) { step = index; elapsed = 0; frameClock.reset(); settled = beats(); rebuild(); run(); },
     pause() { paused = true; cancelAnimationFrame(frame); },
     resume() { paused = false; run(); },
     destroy() {
@@ -211,11 +231,39 @@ function mount(host, {onLayout} = {}) {
       delete host.__anim;
     },
     ratio,
+    beats,
+    time: playhead,
+    seek,
+    setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
     step: () => step
   };
   host.__anim = animation;
   return animation;
 }
+
+const beatScenes = [
+  [
+    [0.08,0.852, "中心规则按范围生成有效策略", "Central rules resolve to effective policy by scope"],
+    [0.94,1.712, "各环境在本地执行策略", "Each environment enforces policy locally"]
+  ],
+  [
+    [0.08,0.852, "鉴权检查操作及其目标", "Authorization checks the action and target"],
+    [0.94,1.712, "允许本租户操作并拒绝越界请求", "Allow the in-tenant request and reject the cross-tenant request"]
+  ],
+  [
+    [0.08,1.832, "用量与上限决定排队或拒绝", "Usage and limits determine queueing or denial"]
+  ],
+  [
+    [0.08,0.852, "准入策略检查部署配置", "Admission checks the deployment specification"],
+    [0.94,1.712, "合规配置获准，违规配置被拒绝", "Accept the compliant specification and reject the invalid one"]
+  ],
+  [
+    [0.08,1.932, "创建和变更请求都经过当前策略", "Creation and change requests pass through current policy"]
+  ],
+  [
+    [0.08,0.852, "拒绝原因返回请求方，审计写入日志", "Return the reason to the requester and record the audit event"]
+  ]
+];
 
 (window.SSAnim ||= {})[id] = {steps: 6, mount};
 })();

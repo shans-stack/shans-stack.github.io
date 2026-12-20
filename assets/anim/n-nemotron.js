@@ -79,7 +79,17 @@ const ICONS = {
   "sound": "M1 9h2l2-4 3 8 2-12 2 15 2-7h4"
 };
 
+const playbackCues = [
+  [{"s":0.18,"t":0.94,"label":["智能体运行时 → Nemotron","Agent Runtime → Nemotron"]},{"s":1.11,"t":1.87,"label":["Nemotron → 智能体运行时","Nemotron → Agent Runtime"]}],
+  [{"s":0.17,"t":0.93,"label":["Nemotron 3 Nano → 智能体运行时","Nemotron 3 Nano → Agent Runtime"]},{"s":0.99,"t":1.75,"label":["智能体运行时 → 目录工具","Agent Runtime → Catalog Tool"]},{"s":1.81,"t":2.57,"label":["目录工具 → 智能体运行时","Catalog Tool → Agent Runtime"]},{"s":2.63,"t":3.39,"label":["智能体运行时 → Nemotron 3 Nano","Agent Runtime → Nemotron 3 Nano"]}],
+  [{"s":0.14,"t":1.26,"label":["多模态输入 → Nano Omni","Multimodal Inputs → Nano Omni"]},{"s":1.36,"t":2.12,"label":["Nano Omni → 文本输出","Nano Omni → Text Output"]}],
+  [{"s":0.18,"t":1.38,"label":["Nemotron 模型卡 → 权重、训练资料、许可","Nemotron Model Card → Weights, Training, License"]}],
+  [{"s":0.18,"t":0.94,"label":["Nemotron 权重 → 推理服务","Nemotron Weights → Inference Service"]},{"s":1.06,"t":1.82,"label":["应用 → 推理服务","Application → Inference Service"]},{"s":1.89,"t":2.65,"label":["推理服务 → 应用","Inference Service → Application"]}]
+];
+
 function mount(host, options = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const compact = matchMedia("(max-width: 640px)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -226,8 +236,17 @@ function mount(host, options = {}) {
     options.onLayout?.(view, mobile);
   }
 
+  function playbackSpec() {
+    const list = playbackCues[index];
+    return list?.length ? {T: end, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function tick(now) {
-    elapsed += Math.min(.05, Math.max(0, (now - last) / 1000));
+    elapsed += advancePlayback(Math.min(.05, Math.max(0, (now - last) / 1000)));
     last = now;
     const time = elapsed % end;
     paint(time);
@@ -243,7 +262,7 @@ function mount(host, options = {}) {
 
   function draw() {
     build();
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     paint(reduced.matches ? end : 0, reduced.matches);
     run();
   }
@@ -253,6 +272,19 @@ function mount(host, options = {}) {
   draw();
 
   const control = {
+    time() { return elapsed % end; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = seconds % (end);
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed % end, false);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) {
       index = Math.max(0, Math.min(SCENES.length - 1, i));
       draw();

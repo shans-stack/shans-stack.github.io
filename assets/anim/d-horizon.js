@@ -8,7 +8,17 @@
     [[[["计算用量", "Compute Usage"], ["按租户归集", "Attributed to tenants"]]], [["Horizon", "Horizon"], ["用量跟踪", "Usage tracking"]], [[["成本分摊", "Chargeback"], ["归属资源成本", "Assign resource costs"]], [["计费", "Billing"], ["服务用量", "Service usage"]]]]
   ];
 
+  const playbackCues = [
+    [{"s":0.18,"t":0.98,"label":["AI 云服务 → Horizon","AI Cloud Services → Horizon"]},{"s":1.18,"t":1.98,"label":["Horizon → 基础设施","Horizon → Infrastructure"]},{"s":2.04,"t":2.84,"label":["Horizon → 数据服务","Horizon → Data Services"]}],
+    [{"s":0.18,"t":0.98,"label":["租户 → Horizon","Tenant → Horizon"]},{"s":1.18,"t":1.98,"label":["Horizon → GPU 与存储","Horizon → GPU and Storage"]},{"s":2.04,"t":2.84,"label":["Horizon → GPU Notebook","Horizon → GPU Notebook"]}],
+    [{"s":0.18,"t":0.98,"label":["租户 A → Horizon","Tenant A → Horizon"]},{"s":1.06,"t":1.98,"label":["租户 B → Horizon → 资源范围 A","Tenant B → Horizon → Resource Scope A"]},{"s":2.04,"t":2.84,"label":["Horizon → 资源范围 B","Horizon → Resource Scope B"]}],
+    [{"s":0.18,"t":0.98,"label":["管理操作 → Horizon","Service Operations → Horizon"]},{"s":1.18,"t":1.98,"label":["Horizon → 训练任务","Horizon → Training Jobs"]},{"s":2.04,"t":2.84,"label":["Horizon → NIM 推理端点","Horizon → NIM Endpoints"]}],
+    [{"s":0.18,"t":0.98,"label":["计算用量 → Horizon","Compute Usage → Horizon"]},{"s":1.18,"t":1.98,"label":["Horizon → 成本分摊","Horizon → Chargeback"]},{"s":2.04,"t":2.84,"label":["Horizon → 计费","Horizon → Billing"]}]
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const compact = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -22,7 +32,7 @@
 
     function board() {
       cancelAnimationFrame(timer);
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       const mobile = compact.matches;
       const [width, height] = mobile ? [360, 366] : [770, 280];
       const [inputs, control, outputs, separate, feedback] = scenes[step];
@@ -106,16 +116,30 @@
       play();
     }
 
-    function animate(now) {
-      elapsed = (elapsed + Math.max(0, now - last) / 1000) % 4;
-      last = now;
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 4, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
+    function paintFrame() {
       for (const {line, length, packet, start} of tracks) {
         const progress = Math.max(0, Math.min(1, (elapsed - start) / 0.76));
         const point = line.getPointAtLength(progress * length);
         packet.setAttribute('x', point.x - 5);
         packet.setAttribute('y', point.y - 4);
-        packet.setAttribute('opacity', Math.min(1, progress * 8, (1 - progress) * 8));
+        const landed = elapsed >= start + .76 && elapsed <= start + .88;
+        packet.setAttribute('opacity', landed ? .85 : Math.min(1, progress * 8, (1 - progress) * 8));
       }
+    }
+
+    function animate(now) {
+      elapsed = (elapsed + advancePlayback(Math.max(0, now - last) / 1000)) % 4;
+      last = now;
+      paintFrame();
       timer = requestAnimationFrame(animate);
     }
     function play() {
@@ -128,6 +152,19 @@
     document.addEventListener('ss-lang', board);
     board();
     const control = {
+      time() { return elapsed % 4; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (4);
+        beatClock.reset();
+        last = performance.now();
+        paintFrame();
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { step = Math.max(0, Math.min(scenes.length - 1, i)); board(); },
       pause() { paused = true; cancelAnimationFrame(timer); },
       resume() { if (paused) { paused = false; play(); } },

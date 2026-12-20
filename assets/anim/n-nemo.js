@@ -79,7 +79,17 @@ const ICONS = {
   "adapter": "M1 4h16v13H1Z M6 10h6m-3-3v6"
 };
 
+const playbackCues = [
+  [{"s":0.18,"t":0.94,"label":["整理数据 → NeMo 训练","Curate Data → NeMo Training"]},{"s":1.04,"t":1.8,"label":["NeMo 训练 → 评估模型","NeMo Training → Evaluate Model"]}],
+  [{"s":0.18,"t":0.94,"label":["原始样本 → NeMo Curator","Raw Examples → NeMo Curator"]},{"s":1.1,"t":1.86,"label":["NeMo Curator → 训练集","NeMo Curator → Training Set"]}],
+  [{"s":0.18,"t":0.94,"label":["基础权重、任务样本 → Megatron Bridge","Base Weights, Task Examples → Megatron Bridge"]},{"s":1.15,"t":1.91,"label":["Megatron Bridge → 定制模型","Megatron Bridge → Adapted Model"]}],
+  [{"s":0.18,"t":0.94,"label":["同一任务集 → 基础模型、定制模型","Same Task Set → Baseline Model, Adapted Model"]},{"s":1.04,"t":1.8,"label":["基础模型、定制模型 → NeMo Evaluator","Baseline Model, Adapted Model → NeMo Evaluator"]}],
+  [{"s":0.18,"t":0.94,"label":["NeMo Evaluator → 数据整理、推理服务","NeMo Evaluator → Data Curation, Inference Service"]},{"s":1.15,"t":1.91,"label":["候选模型库 → 推理服务","Model Registry → Inference Service"]}]
+];
+
 function mount(host, options = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const compact = matchMedia("(max-width: 640px)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -227,8 +237,17 @@ function mount(host, options = {}) {
     options.onLayout?.(view, mobile);
   }
 
+  function playbackSpec() {
+    const list = playbackCues[index];
+    return list?.length ? {T: end, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function tick(now) {
-    elapsed += Math.min(.05, Math.max(0, (now - last) / 1000));
+    elapsed += advancePlayback(Math.min(.05, Math.max(0, (now - last) / 1000)));
     last = now;
     const time = elapsed % end;
     paint(time);
@@ -244,7 +263,7 @@ function mount(host, options = {}) {
 
   function draw() {
     build();
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     paint(reduced.matches ? end : 0, reduced.matches);
     run();
   }
@@ -254,6 +273,19 @@ function mount(host, options = {}) {
   draw();
 
   const control = {
+    time() { return elapsed % end; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = seconds % (end);
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed % end, false);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) {
       index = Math.max(0, Math.min(SCENES.length - 1, i));
       draw();

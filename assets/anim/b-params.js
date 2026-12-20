@@ -2,7 +2,7 @@
   const id = 'b-params';
   const ns = 'http://www.w3.org/2000/svg';
 
-  function mount(host, { onLayout } = {}) {
+  function mount(host, { onLayout, paused = false } = {}) {
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(ns, 'svg');
@@ -10,7 +10,7 @@
     svg.setAttribute('role', 'img');
     host.appendChild(svg);
     let mobile, w, h, cx, labels, updates;
-    let current = 0, frame = 0, last = 0, elapsed = 0, paused = false;
+    let current = 0, frame = 0, last = 0, elapsed = 0;
     const duration = 4.2;
     const tr = value => Array.isArray(value) ? value[window.SS_LANG === 'en' ? 1 : 0] : value;
     const clamp = value => Math.max(0, Math.min(1, value));
@@ -55,15 +55,41 @@
         const p = clamp((t - start) / seconds);
         const point = route.getPointAtLength(length * (reverse ? 1 - p : p));
         token.setAttribute('transform', 'translate(' + point.x + ' ' + point.y + ')');
-        token.setAttribute('opacity', Math.min(1, p * 12, (1 - p) * 12));
+        token.setAttribute('opacity', arrival(t, start + seconds) ? 0.9 : Math.min(1, p * 12, (1 - p) * 12));
       });
     }
 
     function ratio() { return w / h; }
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 4.2;
+    const playhead = () => Math.min(elapsed, period() - 0.00001);
+
+    function beats() {
+      const phase = beatScenes[current];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) { updates.forEach(update => update(time)); }
     function stop() { cancelAnimationFrame(frame); frame = 0; }
     function tick(now) {
-      elapsed = Math.min(duration, elapsed + Math.max(0, now - last) / 1000);
+      elapsed = Math.min(duration, elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, Math.max(0, now - last) / 1000), settled));
       last = now;
       paint(elapsed);
       frame = elapsed < duration ? requestAnimationFrame(tick) : 0;
@@ -79,6 +105,8 @@
       stop();
       current = Math.max(0, Math.min(scenes.length - 1, index));
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       labels = [];
       updates = [];
       svg.replaceChildren();
@@ -208,9 +236,31 @@
         delete host.__anim;
       },
       ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => current
     };
   }
+
+  const beatScenes = [
+    [
+      [0.1,2.452, "运行配置生成请求流", "The run configuration creates a request stream"]
+    ],
+    [
+      [0,1.452, "顺序请求沿相邻地址展开，随机请求分布在不同位置", "Sequential requests follow adjacent addresses while random I/O spans locations"]
+    ],
+    [
+      [0.1,2.832, "读写请求按配置比例混合发出", "Read and write requests are issued in the configured mix"]
+    ],
+    [
+      [0.1,3.032, "低并发逐个提交，高并发在途请求累积", "Low concurrency issues serially while higher concurrency builds in-flight requests"]
+    ],
+    [
+      [0,3.632, "测量窗口只记录窗口内的完成", "Only completions inside the measurement window are counted"]
+    ]
+  ];
 
   window.SSAnim = window.SSAnim || {};
   window.SSAnim[id] = { steps: 5, mount };

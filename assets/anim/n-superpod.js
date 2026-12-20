@@ -59,7 +59,18 @@
     }
   ];
 
+  const playbackCues = [
+    [{"s":0.2,"t":1.36,"label":["DGX GB200 → 网络","DGX GB200 → Networking"]},{"s":1.6,"t":2.76,"label":["网络 → 共享存储","Networking → Shared Storage"]},{"s":2.95,"t":4.11,"label":["运维软件 → 网络","Operations → Networking"]}],
+    [{"s":0.2,"t":1.36,"label":["SU 1 → 上层交换","SU 1 → Upper-Tier Switches"]},{"s":1.7,"t":2.86,"label":["上层交换 → SU 2","Upper-Tier Switches → SU 2"]}],
+    [{"s":0.2,"t":2.31,"label":["GPU A → GPU B","GPU A → GPU B"]}],
+    [{"s":0.2,"t":3.26,"label":["存储网段 → 共享存储、带内管理网段 → DGX 节点、带外管理 → BMC","Storage Segment → Shared Storage · In-Band Mgmt. → DGX Nodes · Out-of-Band → BMC"]}],
+    [{"s":0.2,"t":3.26,"label":["Mission Control → DGX 集群、作业调度器 → 计算节点、UFM → InfiniBand","Mission Control → DGX Cluster · Job Scheduler → Compute Nodes · UFM → InfiniBand"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia("(max-width: 640px)");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -119,7 +130,9 @@
         const progress = (time - start) / duration;
         const at = path.getPointAtLength(length * Math.min(1, Math.max(0, progress)));
         block.setAttribute("transform", "translate(" + at.x + " " + at.y + ")");
-        block.style.opacity = still ? 0 : Math.max(0, Math.min(1, progress * 10, (1 - progress) * 10));
+        const landed = time >= start + duration && time <= start + duration + .12;
+        block.style.opacity = still ? 0 : landed ? .85 : Math.max(0, Math.min(1, progress * 10, (1 - progress) * 10));
+        path.style.strokeWidth = !still && landed ? "3" : "";
         if (still || (progress >= 1 && progress < 2)) destination.classList.add(id + "-active");
       });
     }
@@ -167,11 +180,20 @@
 
     function paint() {
       boxes.forEach(box => box.classList.remove(id + "-active"));
-      for (const effect of effects) effect(elapsed % 5.6, reduced.matches);
+      for (const effect of effects) effect(elapsed % 5.6, (reduced.matches && !manualFrame));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: 5.6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
-      elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      elapsed += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
       last = now;
       paint();
       raf = requestAnimationFrame(tick);
@@ -202,9 +224,23 @@
     layout();
 
     const controls = {
+      time() { return elapsed % 5.6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.6);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(step) {
         index = Math.max(0, Math.min(scenes.length - 1, step));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         draw();
         start();
       },

@@ -23,11 +23,37 @@
     let step = 0, width, height, elapsed, last, frame = 0, layers;
     host.classList.add(cls('host'));
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 6;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const show of layers) show(time);
     }
     function tick(now) {
-      elapsed = (elapsed + Math.min(0.05, Math.max(0, (now - last) / 1000))) % cycle;
+      elapsed = (elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.05, Math.max(0, (now - last) / 1000)), settled)) % cycle;
       last = now;
       paint(elapsed);
       frame = requestAnimationFrame(tick);
@@ -107,7 +133,7 @@
         if (letter) labelAt(marker, 0, 0, letter, 'letter');
         layers.push(time => {
           const progress = (time - start) / duration;
-          marker.style.opacity = Math.max(0, Math.min(1, progress * 12, (1 - progress) * 12));
+          marker.style.opacity = arrival(time, start + duration) ? 0.9 : Math.max(0, Math.min(1, progress * 12, (1 - progress) * 12));
           const point = line.getPointAtLength(length * Math.max(0, Math.min(1, progress)));
           marker.setAttribute('transform', `translate(${point.x} ${point.y})`);
         });
@@ -130,6 +156,8 @@
       scenes[step].draw({ p, mobile, box, outline, label, reveal, link, travel, chain, layers });
       labelAt(svg, width / 2, height - 15, '示意，不代表实测数字|Schematic, not measured', 'detail');
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(reduce.matches ? 5.7 : elapsed);
       if (onLayout) onLayout(width / height, mobile);
       run();
@@ -150,6 +178,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return step; }
     };
     host.__anim = control;
@@ -262,6 +294,29 @@
         reveal(p(755, 222, 180, 393), '发包间隔增大|Wider Packet Spacing', 2.32, 'detail');
       }
     }
+  ];
+
+  const beatScenes = [
+    [
+      [0.44,1.13, "网控软件配置交换机", "Network software configures the switch"],
+      [1.16,2.512, "两端网卡经交换机传递载荷", "The adapters exchange payload through the switch"]
+    ],
+    [
+      [0.44,1.13, "显存把载荷交给发送网卡", "GPU memory hands payload to the sending adapter"],
+      [1.16,1.85, "网卡把载荷送入交换网络", "The adapter sends payload into the fabric"],
+      [1.88,2.57, "交换机转发到接收网卡", "The switch forwards to the receiving adapter"],
+      [2.6,3.312, "网卡把载荷放入接收显存", "The adapter delivers payload into GPU memory"]
+    ],
+    [
+      [0.54,3.592, "流的后续报文绕开拥塞路径", "Later packets in the flow avoid the congested path"]
+    ],
+    [
+      [0.34,3.132, "先到的报文等待，接收端按槽位交付", "Early arrivals wait as the receiver restores slot order"]
+    ],
+    [
+      [0.24,3.192, "发送端汇聚填满出口队列并收到反馈", "Senders build the egress queue and receive feedback"],
+      [3.4,5.652, "拉开发送间隔后队列排空", "Wider spacing lets the queue drain"]
+    ]
   ];
 
   window.SSAnim = window.SSAnim || {};

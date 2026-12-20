@@ -169,7 +169,7 @@
         const progress = clamp((time - start) / (end - start));
         const pt = path.getPointAtLength(length * progress);
         item.setAttribute('transform', 'translate(' + pt.x + ' ' + pt.y + ')');
-        item.style.opacity = clamp((time - start) * 10) * clamp((end - time) * 10);
+        item.style.opacity = arrival(time, end) ? 0.9 : clamp((time - start) * 10) * clamp((end - time) * 10);
       });
     }
 
@@ -240,10 +240,7 @@
         tile(boxes[i], data);
         if (!arrivals[i].length) return;
         effects.push(time => {
-          const active = arrivals[i].reduce((highlight, arrived) => {
-            const pulse = time < arrived ? 0 : 1-clamp((time-arrived)/.65);
-            return Math.max(highlight, pulse);
-          }, 0);
+          const active = arrivals[i].some(arrived => time >= arrived) ? 1 : 0;
           outlines[i].style.strokeWidth = 1.25 + 2*active;
         });
       });
@@ -309,6 +306,33 @@
       return media.matches ? 360/482 : 920/376;
     }
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 4.8;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[current];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      content.style.opacity = 1;
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const effect of effects) effect(time);
     }
@@ -318,6 +342,8 @@
       width = size(920, 360);
       height = size(376, 482);
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       last = undefined;
       effects = [];
       svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
@@ -333,7 +359,7 @@
     }
 
     function tick(now) {
-      elapsed += Math.min(.06, Math.max(0, (now - (last ?? now))/1000));
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(.06, Math.max(0, (now - (last ?? now))/1000)), settled);
       last = now;
       const time = elapsed % 4.8;
       content.style.opacity = clamp(time/.22) * clamp((4.8-time)/.26);
@@ -390,11 +416,43 @@
         delete host.__anim;
       },
       ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => current
     };
     host.__anim = animation;
     return animation;
   }
+
+  const beatScenes = [
+    [
+      [0.36,1.092, "推理 API 接收并校验应用输入", "The inference API receives and validates application input"],
+      [1.44,2.612, "转换后的请求进入队列", "The prepared request enters the queue"]
+    ],
+    [
+      [0.34,1.572, "提示词进入预填充", "The prompt enters prefill"],
+      [1.82,3.132, "预填充写入 KV 并返回首个 Token", "Prefill stores KV and returns the first token"]
+    ],
+    [
+      [0.42,1.152, "已有 KV 为当前解码步骤提供上下文", "Existing KV supplies context for the current decode step"],
+      [1.42,3.432, "新位置 KV 追加到状态并输出 Token", "New KV is appended as the next token is output"]
+    ],
+    [
+      [0.5,1.532, "已有请求续到下轮迭代", "The active request continues into the next iteration"],
+      [1.64,2.692, "等待的请求在迭代边界加入", "A queued request joins at the iteration boundary"]
+    ],
+    [
+      [0.5,1.852, "复用前缀 KV 并计算新增输入", "Reuse prefix KV and process the uncached suffix"],
+      [2.04,2.792, "将前缀引用与新增 KV 写入请求状态", "Store the prefix reference and new KV in request state"]
+    ],
+    [
+      [0,0.292, "流式时间轴标记请求发出", "The streaming timeline marks request dispatch"],
+      [0.64,0.932, "首个 Token 返回应用", "The first token reaches the application"],
+      [1.3,2.232, "相邻输出间隔呈现在时间轴上", "The timeline reveals gaps between outputs"]
+    ]
+  ];
 
   (window.SSAnim ||= {})[id] = {steps: scenes.length, mount};
 })();

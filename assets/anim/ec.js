@@ -12,6 +12,52 @@ function lang(){return window.SS_LANG==='en'?'en':'zh'}
 function T(s){return lang()==='en'&&typeof s==='string'&&EN[s]!==undefined?EN[s]:s}
 function F(zh,en){return lang()==='en'?en:zh}
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:6,list:[
+        {s:0,t:0.6,label:lang()==='en'?"Data resides on drives":"数据位于驱动器上"},
+        {s:1.2,t:2.05,label:lang()==='en'?"A drive fails and data is unavailable":"驱动器失效，数据不可用"},
+      ]};
+    }
+    case 1: {
+      return {T:8,list:[
+        {s:0.5,t:3.15,label:lang()==='en'?"Copies are written to separate drives":"副本写入独立驱动器"},
+        {s:3.6,t:4.92,label:lang()==='en'?"A copy survives drive failures":"驱动器失效后仍保留副本"},
+      ]};
+    }
+    case 2: {
+      return {T:9,list:[
+        {s:0.4,t:5.15,label:lang()==='en'?"Data and parity chunks complete the stripe":"数据与校验块组成条带"},
+      ]};
+    }
+    case 3: {
+      return {T:10,list:[
+        {s:0.7,t:1.45,label:lang()==='en'?"Drives fail":"驱动器失效"},
+        {s:1.7,t:4.08,label:lang()==='en'?"Read surviving stripe blocks":"读取存活条带块"},
+        {s:4.2,t:5.92,label:lang()==='en'?"Write rebuilt blocks to new drives":"重建块写入新盘"},
+      ]};
+    }
+    case 5: {
+      return {T:8,list:[
+        {s:0.6,t:1.25,label:lang()==='en'?"A drive fails":"驱动器失效"},
+        {s:1.4,t:3.72,label:lang()==='en'?"Read surviving blocks to recover missing data":"读取存活块计算缺失数据"},
+        {s:4,t:5.32,label:lang()==='en'?"Write the recovered block to a new drive":"恢复块写入新盘"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 /* ---------- 通用小引擎：SVG 构建、沿线移动、排队仿真、负载条平滑 ---------- */
 const NS='http://www.w3.org/2000/svg';
@@ -109,22 +155,31 @@ function applyVis(){
   if(b){btn.textContent=T(b.label);btn.setAttribute('aria-label',T(b.aria||b.label));btn.style.left=((b.x-vb[0])/vb[2]*100)+'%';btn.style.top=((b.y-vb[1])/vb[3]*100)+'%'}
 }
 btn.addEventListener('click',()=>{SC.onBtn&&SC.onBtn(step);applyVis()});
-let raf=0,last=0,paused=!!opts.paused,dead=false;
-function loop(now){const dt=Math.max(0,Math.min(0.05,(now-last)/1000||0));last=now;tick(dt);render();raf=requestAnimationFrame(loop)}
-function run(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+let raf=0,paused=!!opts.paused,dead=false;
+function loop(now){
+  const dt=advancePlayback(now,S.t);
+  if(dt>0){tick(dt);render();}
+  raf=requestAnimationFrame(loop);
+}
+function run(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);
   if(S)S.pk.forEach(p=>p.el.remove());
   newSim();E.pk.style.opacity=1;
   SC.reset&&SC.reset();
   applyVis();
   SC.modes[i].enter&&SC.modes[i].enter();
-  if(reduce){const lim=(SC.reduceAt||[])[i]||2;for(let t=0;t<lim;t+=1/60)tick(1/60);render();return}
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;
+  const limit=target??(reduce?((SC.reduceAt||[])[i]||2):0);
+  for(let t=0;t<limit;){const dt=Math.min(1/60,limit-t);tick(dt);t+=dt}
   render();run();
 }
 function build(){L=SC.layout(mq.matches);if(L.mobile)for(const k in L.f)if(L.f[k]<16.5)L.f[k]=16.5;/* 400 宽下最小字不低于 12px */svg.innerHTML='';E={};svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);SC.build();if(!E.pk)E.pk=el('g',{});
   svg.setAttribute('aria-label',ARIA[lang()==='en'?1:0]);if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile)}
-function rebuild(){build();enter(step)}
+function rebuild(){
+  const position=paused&&true?(S.t):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 
 
 /* ---------- 纠删码：一排盘 + 数据框 + 中间处理框；第 5 步两条线对比 ---------- */
@@ -304,6 +359,10 @@ const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();newSim();
 const N=SC.modes.length;
 const ctrl={
+  beats(){return activeBeats},
+  time(){return S.t},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(N-1,i)))},
   pause(){paused=true;cancelAnimationFrame(raf)},
   resume(){if(!paused)return;paused=false;run()},

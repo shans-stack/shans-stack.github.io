@@ -88,7 +88,17 @@
   const ns = 'http://www.w3.org/2000/svg';
   const cycle = 5.3;
 
+  const playbackCues = [
+    [{"s":0.3,"t":1.2,"label":["应用 → 挂载点","Application → Mount Point"]},{"s":1.2,"t":2.19,"label":["挂载点 → EXAScaler 客户端","Mount Point → EXAScaler Client"]}],
+    [{"s":0.25,"t":1.225,"label":["EXAScaler 客户端 → MGS","EXAScaler Client → MGS"]},{"s":1.25,"t":2.14,"label":["MGS → EXAScaler 客户端","MGS → EXAScaler Client"]},{"s":2.35,"t":3.54,"label":["EXAScaler 客户端 → 存储服务","EXAScaler Client → Storage Services"]}],
+    [{"s":0.3,"t":1.475,"label":["EXAScaler 客户端 → MDS","EXAScaler Client → MDS"]},{"s":1.5,"t":2.69,"label":["MDS → EXAScaler 客户端","MDS → EXAScaler Client"]}],
+    [{"s":0.3,"t":1.99,"label":["OSS A、OSS B → EXAScaler 客户端","OSS A, OSS B → EXAScaler Client"]},{"s":2.1,"t":2.14,"label":["文件块 A · B","File Chunks A · B"]}],
+    [{"s":0.2,"t":1.025,"label":["客户端 B → OSS","Client B → OSS"]},{"s":1.05,"t":1.89,"label":["OSS → 客户端 A","OSS → Client A"]},{"s":2,"t":2.825,"label":["客户端 A → OSS","Client A → OSS"]},{"s":2.85,"t":3.69,"label":["OSS → 客户端 B","OSS → Client B"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(ns, 'svg');
@@ -213,15 +223,24 @@
           item.setAttribute('transform', `translate(${p.x} ${p.y})`);
         });
       };
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       paint(0, reduced.matches);
       onLayout?.(width/height, mobile);
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: cycle, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
       const delta = Math.min(.05, Math.max(0, (now-last)/1000));
       last = now;
-      elapsed = (elapsed+delta)%cycle;
+      elapsed = (elapsed + advancePlayback(delta)) % cycle;
       paint(elapsed);
       frame = requestAnimationFrame(tick);
     }
@@ -238,6 +257,19 @@
     rebuild();
 
     const controller = {
+      time() { return elapsed % cycle; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (cycle);
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed, false);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { step = Math.max(0, Math.min(scenes.length-1, i)); rebuild(); },
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { if (!paused) return; paused = false; start(); },

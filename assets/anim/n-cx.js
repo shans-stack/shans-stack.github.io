@@ -26,16 +26,47 @@
       button = document.createElement('button');
       button.className = cls('toggle');
       button.type = 'button';
-      button.addEventListener('click', () => { option = !option; rebuild(); });
+      button.addEventListener('click', () => {
+        const time = playhead();
+        option = !option;
+        rebuild();
+        seek(time);
+      });
       host.append(button);
     }
     host.classList.add(cls('host'));
+
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 6;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
 
     function paint(time) {
       for (const show of layers) show(time);
     }
     function tick(now) {
-      elapsed = (elapsed + Math.min(0.05, Math.max(0, (now - last) / 1000))) % cycle;
+      elapsed = (elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.05, Math.max(0, (now - last) / 1000)), settled)) % cycle;
       last = now;
       paint(elapsed);
       frame = requestAnimationFrame(tick);
@@ -115,7 +146,7 @@
         if (letter) labelAt(marker, 0, 0, letter, 'letter');
         layers.push(time => {
           const progress = (time - start) / duration;
-          marker.style.opacity = Math.max(0, Math.min(1, progress * 12, (1 - progress) * 12));
+          marker.style.opacity = arrival(time, start + duration) ? 0.9 : Math.max(0, Math.min(1, progress * 12, (1 - progress) * 12));
           const point = line.getPointAtLength(length * Math.max(0, Math.min(1, progress)));
           marker.setAttribute('transform', `translate(${point.x} ${point.y})`);
         });
@@ -144,6 +175,8 @@
         }
       }
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(reduce.matches ? 5.7 : elapsed);
       if (onLayout) onLayout(width / height, mobile);
       run();
@@ -165,6 +198,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return step; }
     };
     host.__anim = control;
@@ -241,6 +278,31 @@
         chain([vr, cx9, n9]);
       }
     }
+  ];
+
+  const beatScenes = [
+    [
+      [0.44,1.13, "服务器把数据放到 PCIe 通道", "The server sends data over PCIe"],
+      [1.16,1.85, "PCIe 把数据交给适配器芯片", "PCIe hands data to the adapter chip"],
+      [1.88,2.57, "芯片向网络端口送出报文", "The chip sends packets to the network port"],
+      [2.6,3.312, "外部端口把报文交给交换机", "The external port delivers packets to the switch"]
+    ],
+    [
+      [0.42,1.112, "主机向网卡提交控制信息", "The host submits controls to the adapter"],
+      [1.2,2.692, "载荷从显存经网卡直达网络", "Payload travels from GPU memory through the adapter to the fabric"]
+    ],
+    [
+      [0.36,1.552, "网卡接收描述和显存载荷", "The adapter receives the descriptor and GPU payload"],
+      [1.7,3.652, "网卡按指定间隔发出报文", "The adapter spaces packet transmission"]
+    ],
+    [
+      [0.44,1.13, "显存把载荷交给网卡", "GPU memory hands payload to the adapter"],
+      [1.16,1.852, "网卡将载荷交给所选网络的交换机", "The adapter delivers payload to the selected fabric switch"]
+    ],
+    [
+      [0.44,1.13, "服务器流量交给各自的网卡", "Servers send traffic to their adapters"],
+      [1.16,1.852, "网卡将流量送入对应网络", "Adapters forward traffic into their fabrics"]
+    ]
   ];
 
   window.SSAnim = window.SSAnim || {};

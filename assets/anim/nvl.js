@@ -22,7 +22,18 @@
   };
   const T = text => window.SS_LANG === 'en' ? EN[text] ?? text : text;
 
+  const playbackCues = [
+    [{"s":1.008,"t":4.926,"label":["GPU A → GPU B","GPU A → GPU B"]}],
+    [{"s":0.252,"t":1.678,"label":["CPU → PCIe 交换","CPU → PCIe switch"]},{"s":1.953,"t":5.367,"label":["GPU A → GPU B","GPU A → GPU B"]}],
+    [{"s":0.315,"t":1.93,"label":["CPU → GPU A","CPU → GPU A"]},{"s":2.268,"t":5.241,"label":["GPU A → GPU B","GPU A → GPU B"]}],
+    [{"s":0.567,"t":2.709,"label":["GPU A → NVSwitch","GPU A → NVSwitch"]},{"s":3.402,"t":5.682,"label":["NVSwitch → GPU D","NVSwitch → GPU D"]}],
+    [{"s":0.567,"t":2.709,"label":["GPU A → NVSwitch","GPU A → NVSwitch"]},{"s":3.402,"t":5.682,"label":["NVSwitch → GPU D","NVSwitch → GPU D"]}],
+    [{"s":0.63,"t":5.493,"label":["GPU A → GPU B","GPU A → GPU B"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const ns = 'http://www.w3.org/2000/svg';
     const mobileQuery = matchMedia('(max-width: 640px)');
     const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -69,13 +80,13 @@
       const chip = box([0, 0], 16, 11, tone, layer);
       tracks.push(p => {
         const fraction = (p-start)/(end-start);
-        if (fraction <= 0 || fraction >= 1) {
+        if (fraction <= 0 || p > end + .019) {
           chip.setAttribute('opacity', 0);
           return;
         }
-        const point = path.getPointAtLength(length * (reverse ? 1-fraction : fraction));
+        const point = path.getPointAtLength(length * (reverse ? Math.max(0, 1-fraction) : Math.min(1, fraction)));
         chip.setAttribute('transform', 'translate(' + point.x + ' ' + point.y + ')');
-        chip.setAttribute('opacity', Math.min(1, fraction*14, (1-fraction)*14));
+        chip.setAttribute('opacity', fraction >= 1 ? .85 : Math.min(1, fraction*14, (1-fraction)*14));
       });
     }
 
@@ -205,7 +216,7 @@
       cancelAnimationFrame(frame);
       frame = 0;
       last = null;
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       mobile = mobileQuery.matches;
       [width, height] = mobile ? mobileSize : desktop;
       svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
@@ -224,8 +235,17 @@
       tracks.forEach(update => update(p));
     }
 
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 6.3, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
-      if (last !== null) elapsed += Math.max(0, now-last);
+      if (last !== null) elapsed += advancePlayback(Math.max(0, now-last));
       last = now;
       render((elapsed % 6300)/6300);
       frame = requestAnimationFrame(tick);
@@ -242,6 +262,19 @@
     restart();
 
     host.__anim = {
+      time() { return (elapsed / 1000) % 6.3; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (seconds % (6.3)) * 1000;
+        beatClock.reset();
+        last = performance.now();
+        render((elapsed % 6300) / 6300);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { current = Math.max(0, Math.min(scenes.length-1, i)); restart(); },
       pause() { stopped = true; cancelAnimationFrame(frame); frame = 0; last = null; },
       resume() {

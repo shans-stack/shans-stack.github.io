@@ -10,6 +10,44 @@ var EN={"经典双镜像示例":"Classic mirroring example","提交持久元数�
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 function T(s){return lang()==='en'&&EN[s]!==undefined?EN[s]:s}
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+let elapsed=0;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:10,list:[
+        {s:0.5,t:E.s.t1+.05,label:lang()==='en'?"Perform reduction and stripe writes synchronously":"同步执行数据缩减与条带写入"},
+        {s:E.s.t1+.15,t:E.k.t1+.05,label:lang()==='en'?"Return acknowledgment after the work finishes":"工作完成后返回确认"},
+      ]};
+    }
+    case 1: {
+      return {T:7,list:[
+        {s:0.5,t:Math.max(...E.w.map(o=>o.end))+.03,label:lang()==='en'?"Small writes persist in SCM before acknowledgment":"小块写入落到 SCM，随后回复客户端"},
+      ]};
+    }
+    case 2: {
+      return {T:SCENE.modes[2].period,list:[
+        {s:0.6,t:Math.max(...E.dr.map(o=>o.k.t1))+.48,label:lang()==='en'?"Background migration writes QLC, updates references, and releases SCM":"后台写入 QLC，更新引用并释放 SCM"},
+      ]};
+    }
+    case 4: {
+      return {T:5,list:[
+        {s:0.5,t:(tgl?E.bg.t1+.69:E.sw.persist+.04),label:lang()==='en'?(tgl ? "The large write lands in a protected QLC stripe" : "Data and its copy persist in SCM"):(tgl ? "大块写入受保护的 QLC 条带" : "数据和副本写入 SCM")},
+        {s:(tgl?E.bk.t0:E.sw.tAck),t:(tgl?E.bk.t1:E.sw.end)+.05,label:lang()==='en'?"Acknowledgment returns to the client":"确认返回客户端"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 /* ---------- 通用小引擎：每一步的画面都是「本轮时间 t」的函数 ---------- */
 const NS='http://www.w3.org/2000/svg';
@@ -18,7 +56,7 @@ const svg=document.createElementNS(NS,'svg');svg.setAttribute('class','v-scm-sce
 const btn=document.createElement('button');btn.className='v-scm-btn';btn.type='button';btn.hidden=true;host.appendChild(btn);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mq=matchMedia('(max-width: 640px)');
-let L,E={},step=0,T0=0,raf=0,tgl=false,lastTg=-1,paused=!!opts.paused,pausedAt=0,dead=false,SCENE;
+let L,E={},step=0,raf=0,tgl=false,lastTg=-1,paused=!!opts.paused,dead=false,SCENE;
 function el(tag,a,p){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e}
 function tx(x,y,s,size,cls,anchor,p){if(L&&L.mobile)size=Math.max(size,17);/* 手机版画布在 400 宽页面里约缩到 0.74 倍，最小 17 才能 ≥12px */const t=el('text',{x,y,'font-size':size,class:cls||''},p);if(anchor)t.setAttribute('text-anchor',anchor);t.textContent=T(s);return t}
 function grp(show,p,extra){const g=el('g',Object.assign({class:'vis'},extra||{}),p);if(show)g.dataset.show=show;return g}
@@ -165,7 +203,8 @@ modes:[
    SCENE.waitBar(t,cur.t0,cur.k.t1,9,true)}},
  /* 3：回话之后在后台做 */
  {period:10,enter(){SCENE.resetAll();const v=L.mobile?250:320;
-   E.dr=[0,1,2,3,4,5].map(i=>{const k=SCENE.kf(L.drain,0.6+i*1.05,v,L.dwellD,0.4);return {k,p:H.pk('')}})},
+   E.dr=[0,1,2,3,4,5].map(i=>{const k=SCENE.kf(L.drain,0.6+i*1.05,v,L.dwellD,0.4);return {k,p:H.pk('')}});
+   this.period=Math.max(10,Math.max(...E.dr.map(o=>o.k.t1))+1.05)},
   draw(t){const on=[0,0,0];let left=6;E.dr.forEach((o,i)=>{const q=SCENE.at(o.k,t);if(t>=o.k.t1+0.45)left--;if(q){H.put(o.p,q,q.done?1-H.ramp(t,o.k.t1+0.3,o.k.t1+0.7):H.ramp(t,o.k.t0,o.k.t0+0.12));
        o.p.classList.toggle('cp',q.st!=null);if(q.st!=null)on[q.st]=1}else o.p.style.opacity=0});
    SCENE.stOn(on);SCENE.level(0,left/12+0.02);SCENE.level(1,left/12+0.02);
@@ -236,29 +275,52 @@ function applyVis(){
 }
 function setToggle(v,flash){tgl=v;const ts=SCENE.toggle;if(!ts)return;btn.textContent='⇄ '+T(v?ts.off:ts.on);btn.setAttribute('aria-label',btn.textContent);
   if(L){const b=L.btn;btn.style.left=(b.x/L.W*100)+'%';btn.style.top=(b.y/L.H*100)+'%'}
-  ts.set&&ts.set(v,flash);T0=performance.now();pausedAt=T0;}
-btn.addEventListener('click',()=>{setToggle(!tgl,true);if(!paused&&!reduce&&!dead){cancelAnimationFrame(raf);raf=requestAnimationFrame(frame)}else still()});
-function frame(now){const M=SCENE.modes[step],t=Math.max(0,(now-T0)/1000),per=M.period||1e9;const tc=per<1e8?t%per:t;
-  E.pk.style.opacity=M.period&&!M.noFade?loopFade(tc,per):1;M.draw&&M.draw(tc,t);raf=requestAnimationFrame(frame)}
-function still(){const M=SCENE.modes[step],tt=M.freeze!=null?M.freeze:(M.period||4)*0.7;E.pk.style.opacity=1;M.draw&&M.draw(tt,tt)}
-function enter(i){
+  ts.set&&ts.set(v,flash)}
+btn.addEventListener('click',()=>{setToggle(!tgl,true);resetPlayback();elapsed=0;if(!paused&&!reduce&&!dead)playFrame();else elapsed=still()});
+function drawFrame(t){
+  const mode=SCENE.modes[step],period=mode.period;
+  const local=period?t%period:t;
+  E.pk.style.opacity=period&&!mode.noFade?loopFade(local,period):1;
+  mode.draw&&mode.draw(local,t);
+}
+function frame(now){
+  const dt=advancePlayback(now,elapsed);
+  if(dt>0){elapsed+=dt;const t=elapsed;drawFrame(t)}
+  raf=requestAnimationFrame(frame);
+}
+function playFrame(){
+  cancelAnimationFrame(raf);
+  if(paused||reduce||dead)return;
+  playbackLast=performance.now();raf=requestAnimationFrame(frame);
+}
+function still(){const M=SCENE.modes[step],tt=M.freeze!=null?M.freeze:(M.period||4)*0.7;E.pk.style.opacity=1;M.draw&&M.draw(tt,tt);return tt}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);E.pk.innerHTML='';
   applyVis();const M=SCENE.modes[i];M.enter&&M.enter();
   if(SCENE.toggle&&SCENE.toggle.steps.includes(i)){if(lastTg!==-1&&lastTg!==i)tgl=false;lastTg=i;setToggle(tgl,false);}
-  T0=performance.now();pausedAt=T0;
-  if(reduce||paused||dead){still();return}
-  raf=requestAnimationFrame(frame);
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;elapsed=target??0;
+  if(target!==undefined)drawFrame(elapsed);
+  else if(reduce){elapsed=still();return}
+  else drawFrame(0);
+  playFrame();
 }
-function rebuild(){cancelAnimationFrame(raf);SCENE=makeScene();L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox','0 0 '+L.W+' '+L.H);
+function rebuild(){
+  const position=paused&&L?(elapsed):undefined,beat=settledIndex(position);
+  cancelAnimationFrame(raf);SCENE=makeScene();L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox','0 0 '+L.W+' '+L.H);
   svg.setAttribute('aria-label',T("SCM 写缓冲：写入先落 SCM 就回话，重活放到回话之后"));SCENE.build();E.pk=el('g',{});SCENE.overlay&&SCENE.overlay();setToggle(tgl,false);
-  if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);enter(step)}
+  if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 rebuild();
 const ctrl={
+  beats(){return activeBeats},
+  time(){return elapsed},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(SCENE.modes.length-1,i)))},
-  pause(){if(paused)return;paused=true;pausedAt=performance.now();cancelAnimationFrame(raf)},
-  resume(){if(!paused)return;paused=false;if(reduce||dead)return;T0+=performance.now()-pausedAt;cancelAnimationFrame(raf);raf=requestAnimationFrame(frame)},
+  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf)},
+  resume(){if(!paused)return;paused=false;playFrame()},
   destroy(){dead=true;cancelAnimationFrame(raf);mq.removeEventListener('change',rebuild);document.removeEventListener('ss-lang',onLang);host.innerHTML='';host.classList.remove('v-scm')},
   ratio(){return L.W/L.H},
   step(){return step},

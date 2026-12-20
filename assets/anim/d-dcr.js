@@ -38,6 +38,47 @@ function makeStripes(){
 const CELLS=makeStripes();
 
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 1: {
+      return {T:11,list:[
+        {s:0,t:0.4,label:lang()==='en'?"A drive fails and the hot spare is available":"驱动器失效，热备盘待用"},
+        {s:0.5,t:10.5,label:lang()==='en'?"Rebuilt data is written to the hot spare":"重建数据写入热备盘"},
+      ]};
+    }
+    case 2: {
+      return {T:8.8,list:[
+        {s:0.0,t:0.1,label:lang()==='en'?"Stripe A is distributed across the pool":"条带 A 分散在盘池"},
+        {s:2.2,t:2.3,label:lang()==='en'?"Stripe D is distributed across the pool":"条带 D 分散在盘池"},
+        {s:4.4,t:4.5,label:lang()==='en'?"Stripe G is distributed across the pool":"条带 G 分散在盘池"},
+        {s:6.6,t:6.7,label:lang()==='en'?"Stripe I is distributed across the pool":"条带 I 分散在盘池"},
+      ]};
+    }
+    case 3: {
+      return {T:9,list:[
+        {s:0,t:0.5,label:lang()==='en'?"A drive fails and affected stripes are identified":"驱动器失效，识别受影响条带"},
+        {s:0.6,t:8.4,label:lang()==='en'?"Rebuilt data is distributed across spare space":"重建数据分散写入备用空间"},
+      ]};
+    }
+    case 5: {
+      return {T:13,list:[
+        {s:0,t:0.9,label:lang()==='en'?"A new drive replaces the failed drive":"新盘接替失效盘"},
+        {s:1,t:12.4,label:lang()==='en'?"Data is copied back and spare capacity is restored":"数据回拷，备用容量恢复"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 const NS='http://www.w3.org/2000/svg';
 host.classList.add('ddcr');host.innerHTML='';
@@ -328,20 +369,33 @@ function applyVis(){
   svg.setAttribute('data-step',step+1);
   svg.querySelectorAll('[data-show]').forEach(g=>g.classList.toggle('hid',!g.dataset.show.split(' ').includes(String(step+1))));
 }
-let raf=0,last=0,paused=!!opts.paused,dead=false;
-function loop(now){const dt=Math.max(0,Math.min(0.05,(now-last)/1000||0));last=now;tick(dt);render();raf=requestAnimationFrame(loop)}
-function run(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+let raf=0,paused=!!opts.paused,dead=false;
+function loop(now){
+  const dt=advancePlayback(now,S.t);
+  if(dt>0){tick(dt);render();}
+  raf=requestAnimationFrame(loop);
+}
+function run(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);clear();newSim();S.cells=CELLS;applyVis();MODES[i].setup();
-  if(reduce){const lim=[0.2,10.5,0.5,8.4,6,9][i];for(let t=0;t<lim;t+=1/60)tick(1/60);render();return}
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;
+  const limit=target??(reduce?([0.2,10.5,0.5,8.4,6,9][i]):0);
+  for(let t=0;t<limit;){const dt=Math.min(1/60,limit-t);tick(dt);t+=dt}
   render();run();
 }
-function rebuild(){L=layout(mq.matches);build();if(opts.onLayout)opts.onLayout(L.W/L.H,L.m);enter(step)}
+function rebuild(){
+  const position=paused&&true?(S.t):undefined,beat=settledIndex(position);
+  L=layout(mq.matches);build();if(opts.onLayout)opts.onLayout(L.W/L.H,L.m);enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 L=layout(mq.matches);build();if(opts.onLayout)opts.onLayout(L.W/L.H,L.m);
 newSim();S.cells=CELLS;
 const ctrl={
+  beats(){return activeBeats},
+  time(){return S.t},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(5,i)))},
   pause(){paused=true;cancelAnimationFrame(raf)},
   resume(){if(!paused)return;paused=false;run()},

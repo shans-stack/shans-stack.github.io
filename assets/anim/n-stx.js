@@ -103,7 +103,17 @@
   ];
   const views = [[760, 320], [352, 400]];
 
+  const playbackCues = [
+    [{"s":0.15,"t":0.97,"label":["存储介质 → BlueField-4 STX","Storage Media → BlueField-4 STX"]},{"s":1.1,"t":1.92,"label":["BlueField-4 STX → Spectrum-X","BlueField-4 STX → Spectrum-X"]},{"s":2.05,"t":2.87,"label":["Spectrum-X → AI 计算任务","Spectrum-X → AI Workload"]}],
+    [{"s":0.3,"t":1.09,"label":["外部网络 → 存储处理","External Network → Storage Processing"]},{"s":1.1,"t":1.92,"label":["存储处理 → 存储介质","Storage Processing → Storage Media"]}],
+    [{"s":0.15,"t":0.97,"label":["计算节点 → Spectrum-X","Compute Node → Spectrum-X"]},{"s":1.1,"t":1.92,"label":["Spectrum-X → BlueField-4","Spectrum-X → BlueField-4"]},{"s":2.05,"t":2.87,"label":["BlueField-4 → 存储介质","BlueField-4 → Storage Media"]}],
+    [{"s":0.2,"t":1.02,"label":["计算节点 A → Spectrum-X","Compute A → Spectrum-X"]},{"s":1.1,"t":1.92,"label":["Spectrum-X → CMX 闪存","Spectrum-X → CMX Flash"]},{"s":2.05,"t":2.87,"label":["CMX 闪存 → Spectrum-X","CMX Flash → Spectrum-X"]},{"s":2.95,"t":3.77,"label":["Spectrum-X → 计算节点 A","Spectrum-X → Compute A"]}],
+    [{"s":0.15,"t":0.97,"label":["企业文档 → AI Data Platform","Documents → AI Data Platform"]},{"s":1.1,"t":1.92,"label":["AI Data Platform → 检索索引","AI Data Platform → Search Index"]},{"s":2.05,"t":2.87,"label":["RAG 应用 → 检索索引","RAG Application → Search Index"]},{"s":3,"t":3.82,"label":["检索索引 → RAG 应用","Search Index → RAG Application"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const layout = matchMedia("(max-width: 640px)");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const ns = "http://www.w3.org/2000/svg";
@@ -172,9 +182,10 @@
       const distance = path.getTotalLength();
       effects.push((time, still) => {
         const phase = (time - start) / 0.78;
-        block.style.opacity = still ? 0 : Math.max(0, Math.min(1, phase * 9, (1 - phase) * 9));
-        if (!still && phase > 0 && phase < 1) {
-          const p = path.getPointAtLength(distance * phase);
+        const landed = phase >= 1 && phase <= 1.15;
+        block.style.opacity = still ? 0 : landed ? .85 : Math.max(0, Math.min(1, phase * 9, (1 - phase) * 9));
+        if (!still && phase > 0 && (phase < 1 || landed)) {
+          const p = path.getPointAtLength(distance * Math.min(1, phase));
           block.setAttribute("transform", "translate(" + p.x + " " + p.y + ")");
         }
       });
@@ -235,8 +246,17 @@
       for (const effect of effects) effect(elapsed % 5.1, still);
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 5.1, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += last === null ? 0 : Math.max(0, Math.min(50, now - last)) / 1000;
+      elapsed += advancePlayback(last === null ? 0 : Math.max(0, Math.min(50, now - last)) / 1000);
       last = now;
       render(false);
       raf = requestAnimationFrame(tick);
@@ -254,7 +274,7 @@
 
     function rebuild() {
       stop();
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       draw();
       render(motion.matches);
       if (onLayout) onLayout(ratio(), layout.matches);
@@ -267,6 +287,19 @@
     rebuild();
 
     return {
+      time() { return elapsed % 5.1; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.1);
+        beatClock.reset();
+        last = performance.now();
+        render(false);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         step = Math.max(0, Math.min(scenes.length - 1, i));
         rebuild();

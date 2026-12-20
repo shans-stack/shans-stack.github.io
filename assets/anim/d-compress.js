@@ -361,7 +361,7 @@
     dual: [[[236, 79, 236], [236, 235, 236], [664, 79, 236], [664, 235, 236]], [[91, 63, 160], [269, 63, 160], [91, 217, 160], [269, 217, 160]]]
   };
 
-  function mount(host, {onLayout} = {}) {
+  function mount(host, {onLayout, paused = false} = {}) {
     const narrow = matchMedia(mobile);
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(ns, 'svg');
@@ -369,7 +369,7 @@
     host.classList.add(id);
     host.replaceChildren(svg);
 
-    let current = 0, frame = 0, last = null, elapsed = 0, playing = true;
+    let current = 0, frame = 0, last = null, elapsed = 0, playing = !paused;
     let packets, cards, duration;
     const local = value => Array.isArray(value) ? value[window.SS_LANG === 'en' ? 1 : 0] : value;
     const ratio = () => narrow.matches ? 360 / 320 : 900 / 342;
@@ -457,9 +457,38 @@
         packet.packet = el;
       });
       label(narrow.matches ? 180 : 450, narrow.matches ? 300 : 318, schematic, 'note');
-      duration = Math.max(3.4, ...scene.edges.map(edge => edge.start + edge.duration + 1.15));
+      duration = Math.max(3.4, ...scene.edges.filter(edge => Number.isFinite(edge.start) && Number.isFinite(edge.duration))
+        .map(edge => edge.start + edge.duration + 1.15));
+      settled = beats();
       paint(reduced.matches ? duration : elapsed);
     }
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => duration;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[current];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      svg.style.opacity = 1;
+      paint(elapsed);
+    }
+
     function paint(time) {
       const scene = scenes[current];
       cards.forEach((card, index) => {
@@ -469,17 +498,18 @@
       for (const {edge, path, length, packet} of packets) {
         if (!packet) continue;
         const progress = (time - edge.start) / edge.duration;
-        const visible = progress > 0 && progress < 1;
+        const landed = arrival(time, edge.start + edge.duration);
+        const visible = landed || progress > 0 && progress < 1;
         packet.style.visibility = visible ? 'visible' : 'hidden';
         if (!visible) continue;
-        const point = path.getPointAtLength(progress * length);
+        const point = path.getPointAtLength(Math.min(progress, 1) * length);
         packet.setAttribute('transform', `translate(${point.x} ${point.y})`);
-        packet.style.opacity = Math.min(1, 12 * progress, 12 * (1 - progress));
+        packet.style.opacity = landed ? 0.9 : Math.min(1, 12 * progress, 12 * (1 - progress));
       }
     }
     function tick(now) {
       frame = 0;
-      elapsed = (elapsed + Math.max(0, (now - (last ?? now)) / 1000)) % duration;
+      elapsed = (elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, Math.max(0, (now - (last ?? now)) / 1000)), settled)) % duration;
       last = now;
       const fade = Math.min(1, 0.5 + elapsed / 0.25, 0.5 + (duration - elapsed) / 0.25);
       svg.style.opacity = fade;
@@ -497,6 +527,7 @@
     function show(i) {
       current = Math.max(0, Math.min(scenes.length - 1, i));
       elapsed = 0;
+      frameClock.reset();
       last = null;
       svg.style.opacity = 1;
       render();
@@ -527,12 +558,34 @@
         delete host.__anim;
       },
       ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => current
     };
     host.__anim = api;
     show(0);
     return api;
   }
+
+  const beatScenes = [
+    [
+      [0.4,1.692, "客户端将输入块写成压缩表示", "The client writes blocks in compressed form"]
+    ],
+    [
+      [0.4,1.692, "客户端先压缩，再把结果写到存储", "The client compresses blocks and sends them to storage"]
+    ],
+    [
+      [0.4,2.932, "压缩块返回客户端并还原为原始内容", "Compressed blocks return to the client and are restored"]
+    ],
+    [
+      [0.4,1.692, "不同数据压缩后留下不同大小", "Different inputs yield different compressed sizes"]
+    ],
+    [
+      [0.4,2.932, "CSI 传递所选算法，客户端压缩后写入", "CSI supplies the selected algorithm and the client compresses writes"]
+    ]
+  ];
 
   (window.SSAnim ||= {})[id] = {steps: 5, mount};
 })();

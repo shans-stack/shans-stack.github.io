@@ -73,3 +73,14 @@
   body.present .stage h2 { font-size: 23px; }
   body.present .stage .desc { font-size: 16px; }
 }
+
+.an-kv .kv-route{fill:none;stroke:var(--rule2);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.an-kv .kv-route.feedback{stroke-dasharray:4 5;opacity:.38}
+.an-kv .kv-route.active{stroke:var(--slate);stroke-width:3;opacity:1}
+.an-kv .kv-route.cache.active{stroke:var(--violet)}
+.an-kv .kv-route.output.active,.an-kv .kv-route.feedback.active{stroke:var(--sage)}
+.an-kv .kv-pulse{fill:var(--sage);stroke:var(--surface);stroke-width:2}
+.an-kv .kv-data{fill:var(--violet)}
+.an-kv .kv-slot{fill:var(--bg);stroke:var(--rule2)}
+.an-kv .reading .kv-slot{fill:color-mix(in srgb,var(--violet) 20%,var(--surface));stroke:var(--violet);stroke-width:2}
+.an-kv .kv-arrow{fill:none;stroke:var(--violet);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}

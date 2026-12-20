@@ -148,7 +148,18 @@ function cacheFlow({ mobile, card, wire, travel, label, reveal }) {
 const duration = 5.4;
 const clamp = n => Math.min(1, Math.max(0, n));
 
+const playbackCues = [
+  [{"s":0.45,"t":2.22,"label":["投影输入向量得到 Q、K、V","Project the Input Vector into Q, K, and V"]}],
+  [{"s":0.45,"t":1.44,"label":["查询进入键比较","Compare the Query with Keys"]},{"s":1.6,"t":2.79,"label":["显示缩放点积分数","Show Scaled Dot-Product Scores"]}],
+  [{"s":0.45,"t":1.64,"label":["屏蔽查询后方的键","Mask Keys Beyond Each Query"]}],
+  [{"s":0.45,"t":1.44,"label":["分数经 Softmax 得到权重","Softmax Converts Scores to Weights"]},{"s":1.6,"t":2.79,"label":["对值向量加权求和","Combine Value Vectors Using the Weights"]}],
+  [{"s":0.45,"t":1.49,"label":["注意力头读取共享键值","Attention Heads Read Shared Keys and Values"]},{"s":1.65,"t":2.79,"label":["拼接各头的输出","Concatenate the Head Outputs"]}],
+  [{"s":0.42,"t":2.84,"label":["追加新键值，计算当前查询的权重","Append KV and Compute Weights for the Current Query"]}]
+];
+
 function mount(host, { onLayout, paused = false } = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const narrow = matchMedia('(max-width: 640px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -216,7 +227,8 @@ function mount(host, { onLayout, paused = false } = {}) {
       const progress = clamp((t - start) / (end - start));
       const { x, y } = path.getPointAtLength(length * progress);
       dot.setAttribute('transform', `translate(${x} ${y})`);
-      dot.style.opacity = Math.min(clamp((t - start) / 0.12), clamp((end - t) / 0.16));
+      const landed = t >= end && t <= end + .12;
+      dot.style.opacity = landed ? .85 : Math.min(clamp((t - start) / 0.12), clamp((end - t) / 0.16));
     });
   }
   function route(from, to, w = mobile ? 322 : 272) {
@@ -255,12 +267,21 @@ function mount(host, { onLayout, paused = false } = {}) {
     draws = [];
     SCENES[step][1]({ card, box, label, wire, travel, reveal, flow, note, mobile });
     label(width / 2, height - 13, '示意，不代表实测数字', 'muted');
-    time = reduced.matches ? 4.6 : 0;
+    (time = reduced.matches ? 4.6 : 0, beatClock.reset());
     draws.forEach(update => update(time));
     run();
   }
+  function playbackSpec() {
+    const list = playbackCues[step];
+    return list?.length ? {T: duration, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(time, delta * playbackRate, playbackSpec());
+  }
+
   function loop(now) {
-    time = (time + Math.max(0, Math.min(0.05, (now - last) / 1000))) % duration;
+    time = (time + advancePlayback(Math.max(0, Math.min(0.05, (now - last) / 1000)))) % duration;
     last = now;
     draws.forEach(update => update(time));
     raf = requestAnimationFrame(loop);
@@ -279,6 +300,19 @@ function mount(host, { onLayout, paused = false } = {}) {
   reduced.addEventListener('change', draw);
   document.addEventListener('ss-lang', draw);
   const controller = {
+    time() { return time % duration; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      time = seconds % (duration);
+      beatClock.reset();
+      last = performance.now();
+      draws.forEach(update => update(time));
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) { step = Math.max(0, Math.min(SCENES.length - 1, i)); draw(); },
     pause() { paused = true; cancelAnimationFrame(raf); },
     resume() { paused = false; run(); },

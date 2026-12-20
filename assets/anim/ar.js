@@ -5,7 +5,18 @@
   const size = (mobile) => mobile ? [360, 530] : [760, 376];
   const clamp = (n) => Math.max(0, Math.min(1, n));
 
+  const playbackCues = [
+    null,
+    null,
+    [{"s":0.6,"t":4.37,"label":["不同路径使后发包先到达","Different Paths Reorder Packet Arrivals"]}],
+    null,
+    [{"s":0.35,"t":3.44,"label":["共享瓶颈回送拥塞反馈","Shared Bottleneck Sends Congestion Feedback"]},{"s":3.55,"t":5.28,"label":["反馈后继续发送","Sending Continues After Feedback"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(NS, 'svg');
@@ -58,10 +69,10 @@
       const length = path.getTotalLength();
       const update = (time) => {
         const age = time - at;
-        const progress = reduced.matches ? still : from + (to - from) * clamp((age - rest) / duration);
+        const progress = (reduced.matches && !manualFrame) ? still : from + (to - from) * clamp((age - rest) / duration);
         const point = path.getPointAtLength(length * progress);
         group.setAttribute('transform', 'translate(' + point.x + ' ' + point.y + ')');
-        group.style.opacity = reduced.matches ? 1 : Math.min(clamp(age / .15), clamp((rest + duration + hold - age) / .18));
+        group.style.opacity = (reduced.matches && !manualFrame) ? 1 : Math.min(clamp(age / .15), clamp((rest + duration + hold - age) / .18));
       };
       tracks.push(update);
     }
@@ -69,7 +80,7 @@
     function signal([x, y], label, at, until, tone = 'note') {
       const node = text([x, y], label, tone);
       tracks.push((time) => {
-        node.style.opacity = reduced.matches ? Number(until === Infinity) :
+        node.style.opacity = (reduced.matches && !manualFrame) ? Number(until === Infinity) :
           Math.min(clamp((time - at) / .16), clamp((until - time) / .16));
       });
     }
@@ -82,12 +93,21 @@
       for (const track of tracks) track(t);
     }
 
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: 5.8, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
       if (reduced.matches) {
         rebuild();
         return;
       }
-      if (last !== null) elapsed += Math.max(0, Math.min(.05, (now - last) / 1000));
+      if (last !== null) elapsed += advancePlayback(Math.max(0, Math.min(.05, (now - last) / 1000)));
       last = now;
       paint(elapsed % 5.8);
       frame = requestAnimationFrame(tick);
@@ -126,9 +146,23 @@
     document.addEventListener('ss-lang', rebuild);
     rebuild();
     const controller = {
+      time() { return elapsed % 5.8; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.8);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(elapsed % 5.8); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         index = Math.min(scenes.length - 1, Math.max(0, i));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         rebuild();
       },
       pause() { paused = true; stop(); },

@@ -3,7 +3,18 @@
   const sizes = [[780, 306], [360, 385]];
   const title = ["RTX PRO Server", "RTX PRO Server"];
 
+  const playbackCues = [
+    [{"s":0.25,"t":0.915,"label":["查看主机 CPU","Highlight Host CPU"]},{"s":1.45,"t":2.115,"label":["查看RTX PRO 6000","Highlight RTX PRO 6000"]},{"s":2.65,"t":3.315,"label":["查看本地 NVMe","Highlight Local NVMe"]}],
+    [{"s":0.65,"t":1.59,"label":["CPU 插槽 1 → GPU 组 1","CPU Socket 1 → GPU Group 1"]},{"s":2.65,"t":3.59,"label":["CPU 插槽 2 → GPU 组 2","CPU Socket 2 → GPU Group 2"]}],
+    [{"s":0.15,"t":0.84,"label":["模型推理 → Tensor Core","Model Inference → Tensor Core"]},{"s":1.73,"t":2.42,"label":["光线追踪 → RT Core","Ray Tracing → RT Core"]},{"s":3.31,"t":4,"label":["视频编解码 → NVENC / NVDEC","Video Processing → NVENC / NVDEC"]}],
+    [{"s":0.4,"t":1.1,"label":["服务器 GPU → 东西向接口","Server GPU → B3140H SuperNIC"]},{"s":1.1,"t":1.99,"label":["东西向接口 → 计算节点","East–West Adapter → Compute Nodes"]},{"s":2.65,"t":3.69,"label":["BlueField-3 DPU → 存储与服务","BlueField-3 DPU → Storage & Services"]}],
+    [{"s":0.15,"t":1.41,"label":["主机 CPU 向 RTX PRO GPU 提交工作","Host CPU Sends Work to the RTX PRO GPU"]},{"s":2.15,"t":3.41,"label":["整柜内的计算托盘承接工作","Compute Trays Receive Work in the Rack"]}]
+  ];
+
   function mount(host, {onLayout} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const layout = matchMedia('(max-width: 640px)');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -63,7 +74,8 @@
         const p = (phase - start) / duration;
         const point = path.getPointAtLength(length * Math.max(0, Math.min(1, p)));
         block.setAttribute('transform', 'translate(' + point.x + ' ' + point.y + ')');
-        block.setAttribute('opacity', still ? 0 : Math.max(0, Math.min(1, p * 8, (1 - p) * 8)));
+        const landed = p >= 1 && (p - 1) * duration <= .12;
+        block.setAttribute('opacity', still ? 0 : landed ? .85 : Math.max(0, Math.min(1, p * 8, (1 - p) * 8)));
       });
     }
 
@@ -81,11 +93,20 @@
     }
 
     function paint() {
-      for (const effect of effects) effect(time % 5.4, motion.matches);
+      for (const effect of effects) effect(time % 5.4, (motion.matches && !manualFrame));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 5.4, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(time, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
-      time += Math.max(0, Math.min(0.05, (now - last) / 1000));
+      time += advancePlayback(Math.max(0, Math.min(0.05, (now - last) / 1000)));
       last = now;
       paint();
       raf = requestAnimationFrame(tick);
@@ -184,9 +205,23 @@
     resize();
     start();
     const controls = {
+      time() { return time % 5.4; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        time = seconds % (5.4);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         current = Math.max(0, Math.min(i, scenes.length - 1));
-        time = 0;
+        (time = 0, beatClock.reset());
         draw();
         start();
       },

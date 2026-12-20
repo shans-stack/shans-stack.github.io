@@ -115,7 +115,17 @@ const scenes = [
 const SIZE = [[900, 388], [360, 482]];
 let serial = 0;
 
+const playbackCues = [
+  [{"s":0.26,"t":1.29,"label":["主机经 PCIe 提交 NVMe 命令","Host Submits the NVMe Command over PCIe"]},{"s":1.42,"t":2.46,"label":["控制器访问 NAND 闪存","Controller Accesses NAND Flash"]}],
+  [{"s":0.3,"t":1.14,"label":["读取命令指定命名空间和逻辑块范围","Read Command Identifies the Namespace and Block Range"]},{"s":1.18,"t":2.41,"label":["设备控制器选中对应逻辑块","Device Controller Selects the Requested Blocks"]}],
+  [{"s":0.28,"t":1.76,"label":["主机驱动 → A、队尾门铃","Host driver → A, Tail doorbell"]},{"s":1.77,"t":2.275,"label":["队尾门铃 → 设备控制器","Tail doorbell → Device controller"]}],
+  [{"s":0.38,"t":2.635,"label":["设备控制器 → 读取缓冲区、空","Device controller → Read buffer, Empty"]},{"s":2.67,"t":3.74,"label":["空 → 匹配命令 A","Empty → Matches command A"]}],
+  [{"s":0.31,"t":1.31,"label":["核心 A → A、核心 B → B","Core A → A · Core B → B"]},{"s":1.35,"t":2.76,"label":["提交队列 A → 同一设备控制器","Submission A → One device controller"]}]
+];
+
 function mount(host, opts = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const NS = 'http://www.w3.org/2000/svg';
   const screen = matchMedia('(max-width: 640px)');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -131,9 +141,18 @@ function mount(host, opts = {}) {
     build();
   }
 
+  function playbackSpec() {
+    const list = playbackCues[current];
+    return list?.length ? {T: duration / 1000, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+  }
+
   function play(now) {
     frame = 0;
-    elapsed += last ? Math.max(0, now - last) : 0;
+    elapsed += advancePlayback(last ? Math.max(0, now - last) : 0);
     last = now;
     const t = elapsed % duration;
     paint(t, Math.min(1, t / 320, (duration - t) / 320));
@@ -152,7 +171,7 @@ function mount(host, opts = {}) {
 
   function build() {
     stop();
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     const mobile = screen.matches;
     const [width, height] = SIZE[+mobile];
     const use = pair => pair[+mobile];
@@ -252,6 +271,19 @@ function mount(host, opts = {}) {
   }
 
   const ctl = {
+    time() { return (elapsed / 1000) % (duration / 1000); },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = (seconds % (duration / 1000)) * 1000;
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed % duration, 1);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) { current = Math.max(0, Math.min(scenes.length - 1, i)); build(); },
     pause() { paused = true; stop(); },
     resume() { paused = false; run(); },

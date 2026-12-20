@@ -12,6 +12,44 @@ function lang(){return window.SS_LANG==='en'?'en':'zh'}
 function T(s){return lang()==='en'&&typeof s==='string'&&EN[s]!==undefined?EN[s]:s}
 function F(zh,en){return lang()==='en'?en:zh}
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function directPeriod(){
+  const remote=srcMode==='remote',path=remote?E.R.remToGpu:E.R.nvToGpu;
+  return Math.max(7,(remote?1.6:1.1)+2.45+plen(path)/330+.68);
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:8,list:[
+        {s:0.3,t:0.92,label:lang()==='en'?"The CPU submits storage DMA":"CPU 提交存储 DMA"},
+        {s:0.9,t:2.32,label:lang()==='en'?"Storage data enters host memory":"存储数据进入主机内存"},
+        {s:2.6,t:4.82,label:lang()==='en'?"GPU DMA transfers data to GPU memory":"GPU DMA 将数据送入显存"},
+      ]};
+    }
+    case 2: {
+      return {T:6.4,list:[
+        {s:0.2,t:1.12,label:lang()==='en'?"The CPU initiates direct transfer":"CPU 发起直接传输"},
+        {s:1.3,t:3.55+plen(E.R.nvToGpu)/320+.18,label:lang()==='en'?"Storage transfers directly to GPU memory":"存储直接传输到显存"},
+      ]};
+    }
+    case 4: {
+      return {T:directPeriod(),list:[
+        {s:0.2,t:srcMode==='remote'?1.62:1.12,label:lang()==='en'?"The CPU submits the transfer":"CPU 提交传输请求"},
+        {s:srcMode==='remote'?1.8:1.3,t:(srcMode==='remote'?1.6:1.1)+2.45+plen(srcMode==='remote'?E.R.remToGpu:E.R.nvToGpu)/330+.18,label:lang()==='en'?"Data goes directly into GPU memory":"数据直接进入 GPU 显存"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 /* ---------- 通用小引擎：SVG 构建、沿线移动、排队仿真、负载条平滑 ---------- */
 const NS='http://www.w3.org/2000/svg';
@@ -108,23 +146,32 @@ function applyVis(){
   const b=SC.btn&&SC.btn(step);btn.hidden=!b;
   if(b){btn.textContent=T(b.label);btn.setAttribute('aria-label',T(b.aria||b.label));btn.style.left=((b.x-vb[0])/vb[2]*100)+'%';btn.style.top=((b.y-vb[1])/vb[3]*100)+'%'}
 }
-btn.addEventListener('click',()=>{SC.onBtn&&SC.onBtn(step);applyVis()});
-let raf=0,last=0,paused=!!opts.paused,dead=false;
-function loop(now){const dt=Math.max(0,Math.min(0.05,(now-last)/1000||0));last=now;tick(dt);render();raf=requestAnimationFrame(loop)}
-function run(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+btn.addEventListener('click',()=>{SC.onBtn&&SC.onBtn(step);applyVis();resetPlayback()});
+let raf=0,paused=!!opts.paused,dead=false;
+function loop(now){
+  const dt=advancePlayback(now,S.t);
+  if(dt>0){tick(dt);render();}
+  raf=requestAnimationFrame(loop);
+}
+function run(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);
   if(S)S.pk.forEach(p=>p.el.remove());
   newSim();E.pk.style.opacity=1;
   SC.reset&&SC.reset();
   applyVis();
   SC.modes[i].enter&&SC.modes[i].enter();
-  if(reduce){const lim=(SC.reduceAt||[])[i]||2;for(let t=0;t<lim;t+=1/60)tick(1/60);render();return}
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;
+  const limit=target??(reduce?((SC.reduceAt||[])[i]||2):0);
+  for(let t=0;t<limit;){const dt=Math.min(1/60,limit-t);tick(dt);t+=dt}
   render();run();
 }
 function build(){L=SC.layout(mq.matches);if(L.mobile)for(const k in L.f)if(L.f[k]<16.5)L.f[k]=16.5;/* 400 宽下最小字不低于 12px */svg.innerHTML='';E={};svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);SC.build();if(!E.pk)E.pk=el('g',{});
   svg.setAttribute('aria-label',ARIA[lang()==='en'?1:0]);if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile)}
-function rebuild(){build();enter(step)}
+function rebuild(){
+  const position=paused&&true?(S.t):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 
 
 /* ---------- GPUDirect Storage：一台服务器（CPU、主机内存、PCIe 交换、NVMe、GPU、网卡）+ 远端存储 ---------- */
@@ -289,7 +336,7 @@ SC.modes[4]={enter(){const v=S.v;v.cmd=dot();v.sent=0;v.cyc=-1;
     if(srcMode==='remote'){[E.w.nr,E.w.t2,E.w.t1].forEach(l=>wi(l,'ok'));E.nic.setAttribute('class','blk ok');E.nicSt.style.opacity=1}
     else{[E.w.sn,E.w.t1].forEach(l=>wi(l,'ok'));E.nicSt.style.opacity=0}
     E.w.up.setAttribute('class','ln cmdl')},
-  pre(){const T=7,c=Math.floor(S.t/T),t=S.t-c*T,v=S.v;if(c!==v.cyc){v.cyc=c;v.sent=0}
+  pre(){const T=directPeriod(),c=Math.floor(S.t/T),t=S.t-c*T,v=S.v;if(c!==v.cyc){v.cyc=c;v.sent=0}
     const rem=srcMode==='remote',cp=rem?E.R.cmdRem:E.R.cmdNv,dp=rem?E.R.remToGpu:E.R.nvToGpu,te=rem?1.6:1.1;
     v.cmd.a=t>0.2&&t<te+0.05?1:0;mv(v.cmd,cp,t,0.2,te);
     while(v.sent<6&&t>=te+0.2+v.sent*0.45){flow(dp,330,'',0.3);v.sent++}
@@ -302,6 +349,10 @@ const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();newSim();
 const N=SC.modes.length;
 const ctrl={
+  beats(){return activeBeats},
+  time(){return S.t},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(N-1,i)))},
   pause(){paused=true;cancelAnimationFrame(raf)},
   resume(){if(!paused)return;paused=false;run()},

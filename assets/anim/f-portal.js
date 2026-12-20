@@ -61,12 +61,12 @@ const scenes = [
 const note = ['示意，不代表实测数字', 'Illustration without measured data'];
 const ns = 'http://www.w3.org/2000/svg';
 
-function mount(host, {onLayout} = {}) {
+function mount(host, {onLayout, paused = false} = {}) {
   const narrow = matchMedia('(max-width: 640px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const local = ([zh, en]) => window.SS.L(zh, en);
   const ratio = () => narrow.matches ? 356 / 430 : 920 / 310;
-  let step = 0, paused = false, frame, elapsed = 0, previous, nodes, routes;
+  let step = 0, frame, elapsed = 0, previous, nodes, routes;
 
   function draw(parent, tag, attributes, type, content) {
     const element = document.createElementNS(ns, tag);
@@ -150,6 +150,26 @@ function mount(host, {onLayout} = {}) {
     paint(reduced.matches ? 3.6 : elapsed);
   }
 
+  const frameClock = window.SS.beatClock();
+  let playbackRate = 1, settled = null;
+  const period = () => 4.4;
+  const playhead = () => elapsed % period();
+
+  function beats() {
+    const phase = beatScenes[step];
+    if (!phase) return null;
+    const english = window.SS_LANG === 'en';
+    return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+  }
+
+  function seek(seconds) {
+    if (!Number.isFinite(seconds)) return;
+    const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+    elapsed = t;
+    frameClock.reset();
+    paint(elapsed);
+  }
+
   function paint(time) {
     const arrived = new Set();
     for (const {group, path, packet, length, to, start} of routes) {
@@ -168,7 +188,7 @@ function mount(host, {onLayout} = {}) {
   }
 
   function tick(now) {
-    elapsed = (elapsed + Math.max(0, now - previous) / 1000) % 4.4;
+    elapsed = (elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, Math.max(0, now - previous) / 1000), settled)) % 4.4;
     previous = now;
     paint(elapsed);
     frame = requestAnimationFrame(tick);
@@ -193,7 +213,7 @@ function mount(host, {onLayout} = {}) {
   run();
 
   const animation = {
-    show(index) { step = index; elapsed = 0; rebuild(); run(); },
+    show(index) { step = index; elapsed = 0; frameClock.reset(); settled = beats(); rebuild(); run(); },
     pause() { paused = true; cancelAnimationFrame(frame); },
     resume() { paused = false; run(); },
     destroy() {
@@ -205,11 +225,44 @@ function mount(host, {onLayout} = {}) {
       delete host.__anim;
     },
     ratio,
+    beats,
+    time: playhead,
+    seek,
+    setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
     step: () => step
   };
   host.__anim = animation;
   return animation;
 }
+
+const beatScenes = [
+  [
+    [0.08,0.84, "租户的申请先检查权限和配额", "Check the request against tenant access and quota"],
+    [0.86,1.62, "配置流程创建申请的资源", "Provision the requested resource"],
+    [1.64,2.412, "交付方返回访问详情", "Delivery returns access details"]
+  ],
+  [
+    [0.08,0.852, "创建集群控制面和工作节点", "Create the cluster control plane and workers"],
+    [0.94,1.712, "交付租户的集群访问入口", "Deliver the tenant’s cluster access"]
+  ],
+  [
+    [0.08,0.852, "创建虚拟机与网络", "Create the virtual machine and network"],
+    [0.9,1.672, "返回虚拟机登录入口", "Return the virtual machine login"]
+  ],
+  [
+    [0.08,0.852, "分配工作空间的算力与存储", "Allocate workspace compute and storage"],
+    [0.9,1.672, "交付交互式开发环境", "Deliver the interactive development environment"]
+  ],
+  [
+    [0.08,0.852, "推理服务加载模型", "The inference runtime loads the model"],
+    [0.9,1.672, "交付模型的推理 API", "Expose the model’s inference API"]
+  ],
+  [
+    [0.08,0.84, "应用检索相关文本", "The application retrieves relevant text"],
+    [0.86,1.62, "模型读取检索到的文本", "The model consumes the retrieved text"],
+    [1.64,2.412, "应用返回回答", "The application returns an answer"]
+  ]
+];
 
 (window.SSAnim ||= {})[id] = {steps: 6, mount};
 })();

@@ -2,7 +2,17 @@
   const id = 'b-io500';
   const ns = 'http://www.w3.org/2000/svg';
 
+  const playbackCues = [
+    [{"s":0.18,"t":0.94,"label":["IOR → 数据读写带宽、mdtest → 元数据操作","IOR → Write BW · mdtest → Metadata Ops"]},{"s":2.02,"t":2.78,"label":["pfind → 命名空间搜索","pfind → Namespace"]}],
+    null,
+    [{"s":0.18,"t":0.94,"label":["MPI 作业、INI 配置 → 参数预检","MPI Job, Configuration → Settings"]},{"s":1.1,"t":1.86,"label":["参数预检 → 执行并检查阶段","Validate → Check Phases"]},{"s":2.02,"t":2.78,"label":["执行并检查阶段 → 摘要含有效状态","Run and → Summary"]}],
+    [{"s":0.18,"t":0.94,"label":["IOR 阶段 → BW · GiB/s、find（pfind） → MD · kIOPS","IOR Phases → BW · GiB/s · mdtest + find → MD · kIOPS"]},{"s":1.1,"t":1.86,"label":["BW · GiB/s、MD · kIOPS → 综合分数","BW · GiB/s, MD · kIOPS → Composite Score"]}],
+    [{"s":0.18,"t":0.94,"label":["轮次 → 客户端规模、榜单类别 → 运行配置","Round → Client Scale · List Category → Run Configuration"]},{"s":1.1,"t":1.86,"label":["客户端规模、运行配置 → 比较条件","Client Scale, Run Configuration → Comparison Scope"]}]
+  ];
+
   function mount(host, { onLayout, paused = false } = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(ns, 'svg');
@@ -136,8 +146,17 @@
     function paint(t) { updates.forEach(update => update(t)); }
     function stop() { cancelAnimationFrame(frame); frame = 0; }
 
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: duration / 1000, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
-      elapsed = Math.min(duration, elapsed + Math.max(0, now - last));
+      elapsed = Math.min(duration, elapsed + advancePlayback(Math.max(0, now - last)));
       last = now;
       paint(elapsed / 1000);
       frame = elapsed < duration ? requestAnimationFrame(tick) : 0;
@@ -152,7 +171,7 @@
     function show(index) {
       stop();
       current = Math.max(0, Math.min(scenes.length - 1, index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       updates = [];
       labels = [];
       svg.replaceChildren();
@@ -179,6 +198,19 @@
     layout();
 
     const controller = {
+      time() { return elapsed / 1000; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (Math.min(seconds, duration / 1000)) * 1000;
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed / 1000);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() { paused = true; stop(); },
       resume() { paused = false; start(); },

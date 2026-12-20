@@ -129,7 +129,18 @@ function moEPaths({ mobile, card, box, label, wire, travel, reveal, step }) {
 const duration = 5.4;
 const clamp = n => Math.min(1, Math.max(0, n));
 
+const playbackCues = [
+  [{"s":1.6,"t":2.79,"label":["混合上下文 → 各位置独立处理","Mix context → Process positions separately"]}],
+  [{"s":0.45,"t":1.44,"label":["B → W","B → W"]},{"s":1.6,"t":2.79,"label":["W → A′","W → A′"]}],
+  [{"s":0.45,"t":2.03,"label":["A → E1、E2","A → E1, E2"]}],
+  [{"s":0.45,"t":2.03,"label":["A → E1、E2","A → E1, E2"]},{"s":2.1,"t":3.59,"label":["E1、E2 → g₁A₁ + g₂A₂","E1, E2 → g₁A₁ + g₂A₂"]}],
+  null,
+  [{"s":1.28,"t":1.645,"label":["较低","Low"]},{"s":1.66,"t":2.025,"label":["升高","Elevated"]},{"s":2.04,"t":2.43,"label":["很高","High"]}]
+];
+
 function mount(host, { onLayout, paused = false } = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const narrow = matchMedia('(max-width: 640px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -197,7 +208,8 @@ function mount(host, { onLayout, paused = false } = {}) {
       const progress = clamp((t - start) / (end - start));
       const { x, y } = path.getPointAtLength(length * progress);
       dot.setAttribute('transform', `translate(${x} ${y})`);
-      dot.style.opacity = Math.min(clamp((t - start) / 0.12), clamp((end - t) / 0.16));
+      const landed = t >= end && t <= end + .12;
+      dot.style.opacity = landed ? .85 : Math.min(clamp((t - start) / 0.12), clamp((end - t) / 0.16));
     });
   }
   function route(from, to, w = mobile ? 322 : 272) {
@@ -236,12 +248,21 @@ function mount(host, { onLayout, paused = false } = {}) {
     draws = [];
     SCENES[step][1]({ card, box, label, wire, travel, reveal, flow, note, update: callback => draws.push(callback), mobile, step });
     label(width / 2, height - 13, '示意，不代表实测数字', 'muted');
-    time = reduced.matches ? 4.6 : 0;
+    (time = reduced.matches ? 4.6 : 0, beatClock.reset());
     draws.forEach(update => update(time));
     run();
   }
+  function playbackSpec() {
+    const list = playbackCues[step];
+    return list?.length ? {T: duration, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(time, delta * playbackRate, playbackSpec());
+  }
+
   function loop(now) {
-    time = (time + Math.max(0, Math.min(0.05, (now - last) / 1000))) % duration;
+    time = (time + advancePlayback(Math.max(0, Math.min(0.05, (now - last) / 1000)))) % duration;
     last = now;
     draws.forEach(update => update(time));
     raf = requestAnimationFrame(loop);
@@ -260,6 +281,19 @@ function mount(host, { onLayout, paused = false } = {}) {
   reduced.addEventListener('change', draw);
   document.addEventListener('ss-lang', draw);
   const controller = {
+    time() { return time % duration; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      time = seconds % (duration);
+      beatClock.reset();
+      last = performance.now();
+      draws.forEach(update => update(time));
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) { step = Math.max(0, Math.min(SCENES.length - 1, i)); draw(); },
     pause() { paused = true; cancelAnimationFrame(raf); },
     resume() { paused = false; run(); },

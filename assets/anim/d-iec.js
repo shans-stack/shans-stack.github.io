@@ -45,7 +45,18 @@
   const duration = 2900;
   const travel = 520;
 
+  const playbackCues = [
+    [{"s":0,"t":0.75,"label":["写入大小、访问模式 → 自适应引擎","Write size, I/O pattern → Adaptive I/O"]}],
+    [{"s":0,"t":0.535,"label":["写入 → 布局选择","Write → Layout choice"]},{"s":0.55,"t":1.27,"label":["布局选择 → 数据片段、校验片段","Layout choice → Data fragments, Parity fragments"]}],
+    [{"s":0,"t":0.9,"label":["编码布局 → 故障域 A、故障域 B、故障域 C","Coded layout → Domain A, Domain B, Domain C"]}],
+    [{"s":0,"t":0.77,"label":["故障域 A、故障域 C → 计算缺失片段","Domain A, Domain C → Reconstruction"]},{"s":0.8,"t":1.36,"label":["计算缺失片段 → 数据 B","Reconstruction → Data B"]}],
+    [{"s":0,"t":0.55,"label":["写入特征 → 自适应引擎","Write profile → Adaptive I/O"]},{"s":0.58,"t":1.32,"label":["自适应引擎 → 空间开销、故障恢复","Adaptive I/O → Space overhead, Failure recovery"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let index = 0, frame = 0, previous = null, elapsed = 0, packets = [], outcome;
@@ -133,26 +144,36 @@
     function paint() {
       const time = elapsed % duration;
       if (outcome) {
-        const value = reduced.matches || time >= outcome.time ? outcome.final : outcome.initial;
+        const value = (reduced.matches && !manualFrame) || time >= outcome.time ? outcome.final : outcome.initial;
         if (outcome.detail.textContent !== value) outcome.detail.textContent = value;
       }
-      if (reduced.matches) {
+      if ((reduced.matches && !manualFrame)) {
         for (const {marker} of packets) marker.setAttribute('opacity', 0);
         return;
       }
       for (const {path, length, marker, delay} of packets) {
         const progress = (time - delay) / travel;
-        const opacity = Math.max(0, Math.min(1, progress * 8, (1 - progress) * 8));
+        const landed = time >= delay + travel && time <= delay + travel + 110;
+        const opacity = landed ? .85 : Math.max(0, Math.min(1, progress * 8, (1 - progress) * 8));
         marker.setAttribute('opacity', opacity);
         if (!opacity) continue;
-        const {x, y} = path.getPointAtLength(length * progress);
+        const {x, y} = path.getPointAtLength(length * Math.min(1, progress));
         marker.setAttribute('x', x - 5.5);
         marker.setAttribute('y', y - 5.5);
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: duration / 1000, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
-      if (previous !== null) elapsed += Math.max(0, now - previous);
+      if (previous !== null) elapsed += advancePlayback(Math.max(0, now - previous));
       previous = now;
       paint();
       frame = requestAnimationFrame(tick);
@@ -185,9 +206,23 @@
     build();
     start();
     return {
+      time() { return (elapsed / 1000) % (duration / 1000); },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (seconds % (duration / 1000)) * 1000;
+        beatClock.reset();
+        previous = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         index = Math.max(0, Math.min(scenes.length - 1, i));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         previous = null;
         build();
       },

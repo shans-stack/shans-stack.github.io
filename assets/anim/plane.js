@@ -5,7 +5,18 @@
   const size = (mobile) => mobile ? [360, 530] : [760, 376];
   const clamp = (n) => Math.max(0, Math.min(1, n));
 
+  const playbackCues = [
+    [{"s":0.48,"t":3.25,"label":["节点 A → 节点 B","Node A → Node B"]}],
+    [{"s":0.45,"t":2.94,"label":["不同端口分别接入独立平面 A 和 B","Separate ports attach to independent planes A and B"]}],
+    null,
+    [{"s":0.45,"t":4.29,"label":["B 平面中断，后续传输使用 A 平面","Plane B is down and later traffic uses plane A"]}],
+    [{"s":0.45,"t":2.29,"label":["两个平面的端口分别转发","Ports Forward on Their Own Fabric Planes"]},{"s":2.65,"t":2.85,"label":["共用网卡故障，上联端口停止","A Shared NIC Fault Stops the Uplinks"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(NS, 'svg');
@@ -58,10 +69,10 @@
       const length = path.getTotalLength();
       const update = (time) => {
         const age = time - at;
-        const progress = reduced.matches ? still : from + (to - from) * clamp((age - rest) / duration);
+        const progress = (reduced.matches && !manualFrame) ? still : from + (to - from) * clamp((age - rest) / duration);
         const point = path.getPointAtLength(length * progress);
         group.setAttribute('transform', 'translate(' + point.x + ' ' + point.y + ')');
-        group.style.opacity = reduced.matches ? 1 : Math.min(clamp(age / .15), clamp((rest + duration + hold - age) / .18));
+        group.style.opacity = (reduced.matches && !manualFrame) ? 1 : Math.min(clamp(age / .15), clamp((rest + duration + hold - age) / .18));
       };
       tracks.push(update);
     }
@@ -69,7 +80,7 @@
     function signal([x, y], label, at, until, tone = 'note') {
       const node = text([x, y], label, tone);
       tracks.push((time) => {
-        node.style.opacity = reduced.matches ? Number(until === Infinity) :
+        node.style.opacity = (reduced.matches && !manualFrame) ? Number(until === Infinity) :
           Math.min(clamp((time - at) / .16), clamp((until - time) / .16));
       });
     }
@@ -82,12 +93,21 @@
       for (const track of tracks) track(t);
     }
 
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: 5.8, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
       if (reduced.matches) {
         rebuild();
         return;
       }
-      if (last !== null) elapsed += Math.max(0, Math.min(.05, (now - last) / 1000));
+      if (last !== null) elapsed += advancePlayback(Math.max(0, Math.min(.05, (now - last) / 1000)));
       last = now;
       paint(elapsed % 5.8);
       frame = requestAnimationFrame(tick);
@@ -114,7 +134,7 @@
       wires = draw('g', {}, svg);
       packets = draw('g', {}, svg);
       labels = draw('g', {}, svg);
-      scenes[index][1]({mobile, reduced: reduced.matches, tracks, flow, text, box, link, block, send, signal});
+      scenes[index][1]({mobile, reduced: reduced.matches && !playbackSpec(), tracks, flow, text, box, link, block, send, signal});
       text([20, h - 17], ['示意，不代表实测数字', 'Schematic, no measured figures'], 'note', 'start');
       if (onLayout) onLayout(w / h, mobile);
       paint(elapsed % 5.8);
@@ -126,9 +146,23 @@
     document.addEventListener('ss-lang', rebuild);
     rebuild();
     const controller = {
+      time() { return elapsed % 5.8; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.8);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(elapsed % 5.8); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         index = Math.min(scenes.length - 1, Math.max(0, i));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         rebuild();
       },
       pause() { paused = true; stop(); },

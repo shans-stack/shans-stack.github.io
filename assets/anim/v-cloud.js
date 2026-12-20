@@ -10,7 +10,20 @@
     ['官网描述的租户内部署', 'Deployment Described by the Vendor']
   ];
 
+  const playbackCues = [
+    null,
+    [{"s":0.5,"t":2.09,"label":["实例本地 NVMe SSD → 写入副本","Local NVMe SSD → Write a copy"]}],
+    [{"s":0.12,"t":2.09,"label":["本地集群 → 云上卫星集群","On-premises cluster → Cloud satellite cluster"]},{"s":2.17,"t":3.46,"label":["云上卫星集群 → 云端应用","Cloud satellite cluster → Cloud application"]}],
+    [{"s":0.45,"t":2.14,"label":["Polaris 控制平面 → VPC 内的集群","Polaris control plane → Cluster in VPC"]}],
+    [{"s":0.45,"t":2.14,"label":["原生 ISV 服务 → 云虚拟机集群","Native ISV service → Cloud VM cluster"]}],
+    null,
+    null
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const mq = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(NS, 'svg');
@@ -133,16 +146,25 @@
       const t = elapsed % 5.4;
       for (const { path, length, packet, start, duration } of flows) {
         const p = (t - start) / duration;
-        const u = reduced.matches ? 0.7 : Math.max(0, Math.min(1, p));
+        const u = (reduced.matches && !manualFrame) ? 0.7 : Math.max(0, Math.min(1, p));
         const pos = path.getPointAtLength(length * u);
         packet.setAttribute('transform', 'translate(' + pos.x + ' ' + pos.y + ')');
-        packet.style.opacity = reduced.matches ? 1 : Math.max(0, Math.min(1, p * 12, (1 - p) * 12));
+        packet.style.opacity = (reduced.matches && !manualFrame) ? 1 : Math.max(0, Math.min(1, p * 12, (1 - p) * 12));
       }
-      if (cached) cached.style.opacity = reduced.matches ? 1 : Math.max(0, Math.min(1, (t - 2.05) * 5, (5.4 - t) * 4));
+      if (cached) cached.style.opacity = (reduced.matches && !manualFrame) ? 1 : Math.max(0, Math.min(1, (t - 2.05) * 5, (5.4 - t) * 4));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 5.4, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
-      elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      elapsed += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
       last = now;
       paint();
       frame = requestAnimationFrame(tick);
@@ -159,7 +181,7 @@
       const resized = mobile !== mq.matches;
       mobile = mq.matches;
       [width, height] = mobile ? [360, 400] : [864, 320];
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       flows = [];
       cached = null;
       svg.replaceChildren();
@@ -179,6 +201,20 @@
     document.addEventListener('ss-lang', redraw);
     redraw();
     const control = {
+      time() { return elapsed % 5.4; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.4);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { current = Math.max(0, Math.min(titles.length - 1, i)); redraw(); },
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { if (paused) { paused = false; run(); } },

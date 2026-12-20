@@ -17,6 +17,27 @@
     const svg = svgElement(host, 'svg', { class: id + '-scene', role: 'img' });
     let step = 0, raf = 0, elapsed = 0, last = 0, width, height, motion;
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 4.9;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      svg.querySelectorAll('.' + id + '-ready').forEach(el => el.classList.remove(id + '-ready'));
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const { path, token, length, target, start, duration } of motion) {
         const progress = (time - start) / duration;
@@ -30,7 +51,7 @@
     function tick(now) {
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
       last = now;
-      elapsed += dt;
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, dt), settled);
       const cycle = 4.9;
       if (elapsed >= cycle) {
         elapsed %= cycle;
@@ -123,6 +144,8 @@
       label(svg, width / 2, height - 19, '示意，不代表实测数字|Schematic, not measured', 'detail');
       if (onLayout) onLayout(width / height, mobile);
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(reduced.matches ? 4.5 : 0);
       run();
     }
@@ -145,6 +168,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return step; }
     };
     host.__anim = control;
@@ -264,6 +291,29 @@
         label(cards, mobile ? 180 : 450, mobile ? 385 : 289, '填实：命中　虚框：遗漏|Filled: Hit · Dashed: Missed', 'detail');
       }
     }
+  ];
+
+  const beatScenes = [
+    [
+      [0.34,1.22, "查询向量进入距离计算", "The query vector enters distance scoring"],
+      [1.24,2.132, "返回距离靠前的向量标识", "The search returns the closest vector identifiers"]
+    ],
+    [
+      [0.34,1.11, "查询向量进入精确搜索", "The query vector enters exact search"],
+      [1.12,2.31, "查询与候选向量逐一计算距离", "The query is scored against the candidate vectors"],
+      [2.34,3.252, "返回穷举得到的最近邻", "The scan returns exact nearest neighbors"]
+    ],
+    [
+      [0.5,1.972, "用输入向量构建邻居图", "Input vectors build the neighbor graph"]
+    ],
+    [
+      [0.34,1.11, "搜索请求进入邻居图", "The search enters the neighbor graph"],
+      [1.12,2.49, "搜索顺着边扩大候选集", "The search follows edges to expand candidates"],
+      [2.52,3.432, "返回已访问节点中的候选", "The search returns candidates from visited nodes"]
+    ],
+    [
+      [0.34,1.232, "以精确结果对照候选池的覆盖率", "Exact neighbors are used to compare candidate coverage"]
+    ]
   ];
 
   window.SSAnim = window.SSAnim || {};

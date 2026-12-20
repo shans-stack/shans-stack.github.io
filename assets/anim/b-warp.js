@@ -2,7 +2,7 @@
   const id = 'b-warp';
   const ns = 'http://www.w3.org/2000/svg';
 
-  function mount(host, { onLayout } = {}) {
+  function mount(host, { onLayout, paused = false } = {}) {
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(ns, 'svg');
@@ -11,7 +11,7 @@
     host.appendChild(svg);
 
     let mobile, width, height, labels, updates;
-    let current = 0, frame = 0, last = 0, elapsed = 0, paused = false;
+    let current = 0, frame = 0, last = 0, elapsed = 0;
     const duration = 3.8;
     const text = pair => pair[window.SS_LANG === 'en' ? 1 : 0];
 
@@ -55,7 +55,7 @@
         const { x, y } = line.getPointAtLength(length * progress);
         token.setAttribute('x', x - 7);
         token.setAttribute('y', y - 4);
-        token.setAttribute('opacity', Math.max(0, Math.min(1, progress * 8, (1 - progress) * 8)));
+        token.setAttribute('opacity', arrival(t, delay + seconds) ? 0.9 : Math.max(0, Math.min(1, progress * 8, (1 - progress) * 8)));
       });
     }
 
@@ -146,10 +146,36 @@
     ];
 
     function ratio() { return width / height; }
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 3.8;
+    const playhead = () => Math.min(elapsed, period() - 0.00001);
+
+    function beats() {
+      const phase = beatScenes[current];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) { updates.forEach(update => update(time)); }
     function stop() { cancelAnimationFrame(frame); frame = 0; }
     function tick(now) {
-      elapsed = Math.min(duration, elapsed + Math.max(0, now - last) / 1000);
+      elapsed = Math.min(duration, elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, Math.max(0, now - last) / 1000), settled));
       last = now;
       paint(elapsed);
       frame = elapsed < duration ? requestAnimationFrame(tick) : 0;
@@ -163,6 +189,8 @@
       stop();
       current = Math.max(0, Math.min(scenes.length - 1, index));
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       labels = [];
       updates = [];
       svg.replaceChildren();
@@ -200,11 +228,36 @@
         delete host.__anim;
       },
       ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => current
     };
     host.__anim = controller;
     return controller;
   }
+
+  const beatScenes = [
+    [
+      [0,1.352, "客户端向测试桶发起操作", "The client issues operations to the test bucket"]
+    ],
+    [
+      [0,1.572, "混合操作从对象池选择对象", "The mixed workload selects objects from its pool"]
+    ],
+    [
+      [0.28,1.072, "按前缀发起列表请求", "The client lists objects by prefix"],
+      [1.3,2.092, "对象存储列出匹配的键", "Object storage enumerates matching keys"],
+      [2.34,3.132, "匹配的键返回客户端", "Matching keys return to the client"]
+    ],
+    [
+      [0,2.232, "并发请求按对象大小和端点分配", "Concurrent requests use the selected object sizes and endpoints"]
+    ],
+    [
+      [0.38,0.432, "显示分操作的结果", "Show results by operation"],
+      [1.04,1.092, "显示相应的测试条件", "Show the corresponding test conditions"]
+    ]
+  ];
 
   window.SSAnim = window.SSAnim || {};
   window.SSAnim[id] = { steps: 5, mount };

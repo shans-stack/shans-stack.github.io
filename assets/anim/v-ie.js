@@ -21,6 +21,66 @@ var ARIA="InsightEngine：写入触发切块与向量化，结果存进 DataBase
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 var NS='http://www.w3.org/2000/svg';
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+let elapsed=0;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function ieResultEnd(){
+  const s=E.s6,rag=S.v.rag;
+  const start=.2+dur(cat(s.p1,s.p2))*.8+(rag?.7+dur(s.p3)*.8:.5);
+  const path=(rag?s.bR:s.bV).slice(0,-1);
+  path.push(L.mobile?P(s.ap.x-40,C(s.ap).y):P(C(s.ap).x,s.ap.y+s.ap.h+30));
+  return start+.79+dur(path)*.8;
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:6,list:[
+        {s:.2,t:S.v.v==='split'?Math.max(...E.s1.pa.map((p,i)=>[.2,1.2,.6,2.4,3][i]+dur(p)*.8))+.05:5.65,label:lang()==='en'?(S.v.v==='split' ? "Separate services finish reads and writes through their interfaces" : "File ingest triggers a read, embedding, and vector storage"):(S.v.v==='split' ? "分置服务经接口完成读写" : "文件入库触发读取、嵌入与向量写入")},
+      ]};
+    }
+    case 1: {
+      return {T:8,list:[
+        {s:.2,t:Math.max(...E.s2.p3.map((p,i)=>.48+i*.5+dur(E.s2.p1)*.8+dur(cat(E.s2.p2,p))*.8+2.2))+.05,label:lang()==='en'?"After object storage, events trigger functions to read the originals":"对象落地后，事件触发函数读取原件"},
+      ]};
+    }
+    case 2: {
+      return {T:9,list:[
+        {s:.2,t:Math.max(...[0,1,2,3,4].map(k=>{const i=k<3?0:1;return (i?1.2:.8)+dur(cat(E.s3.pIn[i],E.s3.pPP[i]))*.8+.6+(i?k-3:k)*.25+dur(cat(E.s3.pEM[i],E.s3.pOut))*.8}))+.05,label:lang()==='en'?"Content is chunked by type and embedded as vectors":"不同类型的内容切块并生成向量"},
+      ]};
+    }
+    case 3: {
+      return {T:9,list:[
+        {s:.3,t:Math.max(5.05,...Array.from({length:4},(_,k)=>.35+k+dur(E.s4.ins(k))*.8)),label:lang()==='en'?"Chunks, vectors, sources, and metadata land in the table":"片段、向量、来源和元数据写入表"},
+      ]};
+    }
+    case 4: {
+      return {T:10,list:[
+        {s:.2,t:.85+E.s5.seg.slice(0,3).reduce((n,p)=>n+dur(p)*.9,0),label:lang()==='en'?"The query is authorized, embedded, and sent to retrieval":"问题核验身份、向量化并进入检索"},
+        {s:.8+E.s5.seg.slice(0,3).reduce((n,p)=>n+dur(p)*.9,0),t:4.35+E.s5.seg.reduce((n,p)=>n+dur(p)*.9,0)+dur(E.s5.backT)*.8,label:lang()==='en'?"Only authorized chunks reach the requester":"仅返回有权访问的片段"},
+      ]};
+    }
+    case 5: {
+      return {T:7,list:[
+        {s:.2,t:ieResultEnd(),label:lang()==='en'?(S.v.rag ? "The answer and sources reach the requester" : "Matching chunks reach the requester"):(S.v.rag ? "回答与来源返回请求方" : "匹配的片段返回请求方")},
+      ]};
+    }
+    case 6: {
+      return {T:8,list:[
+        {s:S.v.del?.5:1.45,t:S.v.del?.95+dur(cat(E.s7.pE,E.s7.pC,E.s7.pT))*.8:3.34,label:lang()==='en'?(S.v.del ? "The delete event removes the matching rows" : "The catalog identifies stale items"):(S.v.del ? "删除事件清理表里的对应行" : "Catalog 找出过期项")},
+        ...(!S.v.del?[{s:3.4,t:6.31,label:lang()==='en'?"The modified file is embedded again and its row is refreshed":"修改的文件重新嵌入，表中行刷新"}]:[]),
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 host.classList.add('ssa-'+ID);host.innerHTML='';
 const svg=document.createElementNS(NS,'svg');svg.setAttribute('class','ssa-scene');svg.setAttribute('role','img');host.appendChild(svg);
@@ -28,7 +88,7 @@ const tgl=document.createElement('button');tgl.className='tgl';tgl.type='button'
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mq=matchMedia('(max-width: 640px)');
 const qs=new URLSearchParams(location.search);
-let L=null,E,S,step=0,T0=0,raf=0,last=0,paused=!!opts.paused,dead=false,pausedAt=0;
+let L=null,E,S,step=0,raf=0,paused=!!opts.paused,dead=false;
 /* 文字：中文原样，英文取 EN；手机版放不下的用 ENM */
 function T(s){if(lang()!=='en')return s;if(L&&L.mobile&&ENM[s]!==undefined)return ENM[s];return EN[s]!==undefined?EN[s]:s}
 /* ---------- 通用小工具 ---------- */
@@ -319,15 +379,21 @@ function applyVis(){
   svg.querySelectorAll('[data-dim]').forEach(g=>g.classList.toggle('dim',g.dataset.dim.split(' ').includes(String(step+1))));
 }
 function newSim(){if(S)S.items.forEach(o=>o.el.remove());S={items:[],v:{}}}
-function loop(now){last=now;const t=Math.max(0,(now-T0)/1000);SCENE.modes[step].frame(t);raf=requestAnimationFrame(loop)}
-function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+
+function loop(now){
+  const dt=advancePlayback(now,elapsed);
+  if(dt>0){elapsed+=dt;const t=elapsed;SCENE.modes[step].frame(t)}
+  raf=requestAnimationFrame(loop);
+}
+function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);newSim();
   SCENE.reset&&SCENE.reset();
   applyVis();setToggleUI();
   const m=SCENE.modes[i];m.enter&&m.enter(tog());
-  if(reduce){m.frame((SCENE.still||[])[i]||1.5);return}
-  m.frame(0);T0=pausedAt=performance.now();go();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;elapsed=target??(reduce?((SCENE.still||[])[i]||1.5):0);
+  m.frame(elapsed);go();
 }
 function build(){
   L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);
@@ -336,18 +402,24 @@ function build(){
   E.pk=el('g',{class:'pkl'});
   svg.setAttribute('aria-label',T(ARIA));if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);
 }
-function rebuild(){build();enter(step)}
+function rebuild(){
+  const position=paused&&true?(elapsed):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();enter(0);
 const ctrl={
+  beats(){return activeBeats},
+  time(){return elapsed},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(SCENE.modes.length-1,i)))},
-  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf);pausedAt=performance.now()},
-  resume(){if(!paused)return;paused=false;T0+=performance.now()-pausedAt;go()},
+  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf)},
+  resume(){if(!paused)return;paused=false;go()},
   destroy(){dead=true;cancelAnimationFrame(raf);mq.removeEventListener('change',rebuild);document.removeEventListener('ss-lang',onLang);host.innerHTML='';host.classList.remove('ssa-'+ID)},
   ratio(){return L.W/L.H},
   step(){return step},
-  sim(){return {step,n:S.items.length,t:(performance.now()-T0)/1000,tog:tstate[step]}}
+  sim(){return {step,n:S.items.length,t:elapsed,tog:tstate[step]}}
 };
 host.__anim=ctrl;
 return ctrl;

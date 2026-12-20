@@ -2,7 +2,18 @@
   const id = 'n-bwu';
   const sizes = [[780, 326], [360, 366]];
 
+  const playbackCues = [
+    [{"s":0.65,"t":1.89,"label":["Grace CPU → B300 GPU","Grace CPU → B300 GPU"]}],
+    [{"s":0.3,"t":2.09,"label":["查看模型权重","Highlight Weights"]}],
+    [{"s":0.55,"t":1.37,"label":["相关分数 → Softmax","Attention Scores → Softmax"]},{"s":1.39,"t":2.23,"label":["Softmax → 加权输出","Softmax → Weighted Output"]}],
+    [{"s":0.45,"t":1.015,"label":["查看Blackwell","Highlight Blackwell"]},{"s":1.9,"t":2.465,"label":["查看Blackwell Ultra","Highlight Blackwell Ultra"]}],
+    [{"s":0.45,"t":1.015,"label":["查看服务器平台","Highlight Server Platform"]},{"s":1.9,"t":2.465,"label":["查看整柜系统","Highlight Rack-Scale System"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const layout = matchMedia('(max-width: 640px)');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const ns = 'http://www.w3.org/2000/svg';
@@ -141,11 +152,20 @@
     }
 
     function paint() {
-      for (const effect of effects) effect(time % 5.2, motion.matches);
+      for (const effect of effects) effect(time % 5.2, (motion.matches && !manualFrame));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 5.2, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(time, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
-      time += Math.max(0, Math.min(.05, (now - last) / 1000));
+      time += advancePlayback(Math.max(0, Math.min(.05, (now - last) / 1000)));
       last = now;
       paint();
       raf = requestAnimationFrame(tick);
@@ -201,9 +221,23 @@
     text(22, 28, product, 'heading start', headingLayer);
 
     const control = {
+      time() { return time % 5.2; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        time = seconds % (5.2);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         current = Math.max(0, Math.min(scenes.length - 1, i));
-        time = 0;
+        (time = 0, beatClock.reset());
         draw();
         start();
       },

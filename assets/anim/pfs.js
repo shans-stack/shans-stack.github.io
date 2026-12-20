@@ -132,7 +132,18 @@ const scenes = [
 const SIZE = [[900, 388], [360, 482]];
 let serial = 0;
 
+const playbackCues = [
+  [{"s":0.31,"t":2.64,"label":["计算节点 A → 共享命名空间、计算节点 B → /train/data.bin","Compute node A → Shared namespace · Compute node B → /train/data.bin"]}],
+  [{"s":0.34,"t":1.55,"label":["客户端 → 元数据服务器（MDS）","Client → Metadata server (MDS)"]},{"s":1.65,"t":2.96,"label":["返回目标和条带布局 → /train/data.bin","Returns targets and stripes → /train/data.bin"]}],
+  [{"s":0.42,"t":3.2,"label":["D → A、B、C","D → A, B, C"]},{"s":3.22,"t":3.43,"label":["D","D"]}],
+  [{"s":0.46,"t":2.55,"label":["OSS / OST A、B、C → 客户端","OSS / OST A, B, C → Client"]}],
+  [{"s":0.42,"t":3.2,"label":["B、C、目标 1 → A","B, C, Target 1 → A"]}],
+  [{"s":0.35,"t":3.07,"label":["A → 目标 1、B → 目标 2、B → 目标 3、目标 1 → B、目标 1 → A、目标 2 → B、目标 3 → C","A → Target 1 · B → Target 2 · B → Target 3 · Target 1 → B · Target 1 → A · Target 2 → B · Target 3 → C"]}]
+];
+
 function mount(host, opts = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const NS = 'http://www.w3.org/2000/svg';
   const screen = matchMedia('(max-width: 640px)');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -148,9 +159,18 @@ function mount(host, opts = {}) {
     build();
   }
 
+  function playbackSpec() {
+    const list = playbackCues[current];
+    return list?.length ? {T: duration / 1000, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+  }
+
   function play(now) {
     frame = 0;
-    elapsed += last ? Math.max(0, now - last) : 0;
+    elapsed += advancePlayback(last ? Math.max(0, now - last) : 0);
     last = now;
     const t = elapsed % duration;
     paint(t, Math.min(1, t / 320, (duration - t) / 320));
@@ -169,7 +189,7 @@ function mount(host, opts = {}) {
 
   function build() {
     stop();
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     const mobile = screen.matches;
     const [width, height] = SIZE[+mobile];
     const use = pair => pair[+mobile];
@@ -269,6 +289,19 @@ function mount(host, opts = {}) {
   }
 
   const ctl = {
+    time() { return (elapsed / 1000) % (duration / 1000); },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = (seconds % (duration / 1000)) * 1000;
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed % duration, 1);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) { current = Math.max(0, Math.min(scenes.length - 1, i)); build(); },
     pause() { paused = true; stop(); },
     resume() { paused = false; run(); },

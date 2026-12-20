@@ -20,6 +20,56 @@ var ARIA="SyncEngine：迁移、重新同步与元数据索引";
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 var NS='http://www.w3.org/2000/svg';
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+let elapsed=0;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:5,list:[
+        {s:.2,t:Math.max(...E.s.p1.map((p,i)=>.24+i*.6+dur(p))),label:lang()==='en'?"Files and objects reach their migration targets":"文件与对象抵达迁移目标"},
+      ]};
+    }
+    case 1: {
+      return {T:6.5,list:[
+        {s:.2,t:1.54,label:lang()==='en'?"Migration tasks reach their workers":"迁移任务分派给工作进程"},
+        {s:1.6,t:Math.max(...E.s.p2.map((p,i)=>1.64+i*.15+dur(p))),label:lang()==='en'?"Workers complete copies to the configured target":"工作进程复制到配置的目标"},
+      ]};
+    }
+    case 2: {
+      return {T:8,list:[
+        {s:.2,t:2.33,label:lang()==='en'?"Traversal discovers files to copy":"遍历源目录，发现需要复制的文件"},
+        {s:2.4,t:2.44+Math.max(...E.s.p3.map(p=>dur(p))),label:lang()==='en'?"Copies reach the target and source files remain":"目标收到副本，源文件保留"},
+      ]};
+    }
+    case 3: {
+      return {T:8,list:[
+        {s:S.v.ev?.7:4,t:S.v.ev?2.25:4.55,label:lang()==='en'?(S.v.ev ? "A change notification reaches the worker through the queue" : "The rescan detects a changed object"):(S.v.ev ? "变更通知经队列抵达工作进程" : "正在重扫时识别变更")},
+        {s:S.v.ev?2.4:4.6,t:S.v.ev?2.44+dur(E.s.p4b):4.64+dur(E.s.p4a),label:lang()==='en'?"The changed object reaches the target":"变更对象抵达目标"},
+      ]};
+    }
+    case 4: {
+      const starts=[.2,3.8,7.4];
+      const stops=[0,3.6,7.2].map(s=>s+.24+dur(E.s.p5)*1.05);
+      return {T:10.8,list:starts.map((s,i)=>({s,t:stops[i],label:lang()==='en'?"Migration applies format conversion and access mapping":"迁移时转换格式并映射权限"}))};
+    }
+    case 5: {
+      return {T:9.5,list:[
+        {s:.3,t:2.14+dur(E.s.p6)*.8,label:lang()==='en'?"File metadata lands in the table":"文件元数据写入表"},
+        {s:6.3,t:6.37,label:lang()==='en'?"SQL highlights files that match the condition":"SQL 标出符合条件的文件"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 host.classList.add('ssa-'+ID);host.innerHTML='';
 const svg=document.createElementNS(NS,'svg');svg.setAttribute('class','ssa-scene');svg.setAttribute('role','img');host.appendChild(svg);
@@ -27,7 +77,7 @@ const tgl=document.createElement('button');tgl.className='tgl';tgl.type='button'
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mq=matchMedia('(max-width: 640px)');
 const qs=new URLSearchParams(location.search);
-let L=null,E,S,step=0,T0=0,raf=0,last=0,paused=!!opts.paused,dead=false,pausedAt=0;
+let L=null,E,S,step=0,raf=0,paused=!!opts.paused,dead=false;
 /* 文字：中文原样，英文取 EN；手机版放不下的用 ENM */
 function T(s){if(lang()!=='en')return s;if(L&&L.mobile&&ENM[s]!==undefined)return ENM[s];return EN[s]!==undefined?EN[s]:s}
 /* ---------- 通用小工具 ---------- */
@@ -206,15 +256,21 @@ function applyVis(){
   svg.querySelectorAll('[data-dim]').forEach(g=>g.classList.toggle('dim',g.dataset.dim.split(' ').includes(String(step+1))));
 }
 function newSim(){if(S)S.items.forEach(o=>o.el.remove());S={items:[],v:{}}}
-function loop(now){last=now;const t=Math.max(0,(now-T0)/1000);SCENE.modes[step].frame(t);raf=requestAnimationFrame(loop)}
-function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+
+function loop(now){
+  const dt=advancePlayback(now,elapsed);
+  if(dt>0){elapsed+=dt;const t=elapsed;SCENE.modes[step].frame(t)}
+  raf=requestAnimationFrame(loop);
+}
+function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);newSim();
   SCENE.reset&&SCENE.reset();
   applyVis();setToggleUI();
   const m=SCENE.modes[i];m.enter&&m.enter(tog());
-  if(reduce){m.frame((SCENE.still||[])[i]||1.5);return}
-  m.frame(0);T0=pausedAt=performance.now();go();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;elapsed=target??(reduce?((SCENE.still||[])[i]||1.5):0);
+  m.frame(elapsed);go();
 }
 function build(){
   L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);
@@ -223,18 +279,24 @@ function build(){
   E.pk=el('g',{class:'pkl'});
   svg.setAttribute('aria-label',T(ARIA));if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);
 }
-function rebuild(){build();enter(step)}
+function rebuild(){
+  const position=paused&&true?(elapsed):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();enter(0);
 const ctrl={
+  beats(){return activeBeats},
+  time(){return elapsed},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(SCENE.modes.length-1,i)))},
-  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf);pausedAt=performance.now()},
-  resume(){if(!paused)return;paused=false;T0+=performance.now()-pausedAt;go()},
+  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf)},
+  resume(){if(!paused)return;paused=false;go()},
   destroy(){dead=true;cancelAnimationFrame(raf);mq.removeEventListener('change',rebuild);document.removeEventListener('ss-lang',onLang);host.innerHTML='';host.classList.remove('ssa-'+ID)},
   ratio(){return L.W/L.H},
   step(){return step},
-  sim(){return {step,n:S.items.length,t:(performance.now()-T0)/1000,tog:tstate[step]}}
+  sim(){return {step,n:S.items.length,t:elapsed,tog:tstate[step]}}
 };
 host.__anim=ctrl;
 return ctrl;

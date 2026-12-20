@@ -151,7 +151,18 @@
     }
   ];
 
+  const playbackCues = [
+    [{"s":0.5,"t":3.24,"label":["文件 → 共享文件与对象元素、对象 → 共享文件与对象元素、块 → 卷","File → Shared File/Object Element · Object → Shared File/Object Element · Block → Volume"]}],
+    [{"s":0.5,"t":3.24,"label":["NFS 导出、SMB 共享、S3 存储桶 → 视图","NFS Export, SMB Share, S3 Bucket → View"]},{"s":3.3,"t":4.44,"label":["视图 → Element Store","View → Element Store"]}],
+    [{"s":0.5,"t":2.64,"label":["NFS 写入 → 共享元素","NFS Write → Shared Element"]},{"s":3,"t":4.3,"label":["S3 读取 → 共享元素","S3 Read → Shared Element"]},{"s":4.3,"t":6.04,"label":["共享元素 → S3 读取","Shared Element → S3 Read"]}],
+    [{"s":0.6,"t":1.84,"label":["块主机 → 块子系统","Block Host → Block Subsystem"]},{"s":2,"t":3.64,"label":["块子系统 → 卷 A","Block Subsystem → Volume A"]}],
+    [{"s":0.5,"t":1.64,"label":["文件写入 → 持久写缓冲","File Write → Persistent Buffer"]},{"s":2.2,"t":3.34,"label":["持久写缓冲 → 后台缩减","Persistent Buffer → Data Reduction"]},{"s":3.9,"t":5.04,"label":["后台缩减 → 闪存","Data Reduction → Flash"]}],
+    [{"s":2.7,"t":4.34,"label":["活动路径 → 新版本","Live Path → New Version"]}]
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const layout = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(NS, 'svg');
@@ -205,18 +216,27 @@
         : tile(0, 0);
       return t => {
         const p = (t - start) / (end - start);
-        if (p < 0 || p >= 1) {
+        if (p < 0 || t > end + .12) {
           visible(block, 0);
           return;
         }
-        const pt = path.getPointAtLength(distance * (reverse ? 1 - p : p));
+        const pt = path.getPointAtLength(distance * (reverse ? Math.max(0, 1 - p) : Math.min(1, p)));
         block.setAttribute('transform', 'translate(' + pt.x + ' ' + pt.y + ')');
-        visible(block, Math.min(1, p * 10, (1 - p) * 10));
+        visible(block, p >= 1 ? .85 : Math.min(1, p * 10, (1 - p) * 10));
       };
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 9, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(time, delta * playbackRate, playbackSpec());
+    }
+
     function play(now) {
-      time += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      time += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
       last = now;
       frame(time % 9);
       raf = requestAnimationFrame(play);
@@ -249,9 +269,22 @@
     for (const query of [layout, reduced]) query.addEventListener('change', rebuild);
     document.addEventListener('ss-lang', rebuild);
     host.__anim = {
+      time() { return time % 9; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        time = seconds % (9);
+        beatClock.reset();
+        last = performance.now();
+        frame(time % 9);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         step = Math.max(0, Math.min(steps.length - 1, i));
-        time = 0;
+        (time = 0, beatClock.reset());
         rebuild();
       },
       pause() {

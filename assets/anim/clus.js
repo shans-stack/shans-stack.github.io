@@ -31,7 +31,17 @@
   };
   const T = text => window.SS_LANG === 'en' ? EN[text] ?? text : text;
 
+  const playbackCues = [
+    [{"s":0.756,"t":5.3005,"label":["GPU 节点 → 网络接入","GPU node → Network uplink"]}],
+    [{"s":0.756,"t":5.304,"label":["GPU 节点 A → GPU 节点 B","GPU node A → GPU node B"]}],
+    [{"s":0.441,"t":3.01,"label":["共享存储 → 训练节点","Shared storage → Training node"]},{"s":3.024,"t":5.619,"label":["训练节点 → 共享存储","Training node → Shared storage"]}],
+    [{"s":0.315,"t":1.804,"label":["管理服务 → 管理平面","Management service → Management plane"]}],
+    [{"s":0.189,"t":1.804,"label":["训练作业 → 调度器","Training job → Scheduler"]},{"s":2.016,"t":5.367,"label":["调度器 → 节点 A、节点 B","Scheduler → Node A, Node B"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const ns = 'http://www.w3.org/2000/svg';
     const mobileQuery = matchMedia('(max-width: 640px)');
     const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -78,13 +88,13 @@
       const chip = box([0, 0], 16, 11, tone, 2);
       tracks.push(p => {
         const fraction = (p-start)/(end-start);
-        if (fraction <= 0 || fraction >= 1) {
+        if (fraction <= 0 || p > end + .019) {
           chip.setAttribute('opacity', 0);
           return;
         }
-        const point = path.getPointAtLength(length * (reverse ? 1-fraction : fraction));
+        const point = path.getPointAtLength(length * (reverse ? Math.max(0, 1-fraction) : Math.min(1, fraction)));
         chip.setAttribute('transform', 'translate(' + point.x + ' ' + point.y + ')');
-        chip.setAttribute('opacity', Math.min(1, fraction*14, (1-fraction)*14));
+        chip.setAttribute('opacity', fraction >= 1 ? .85 : Math.min(1, fraction*14, (1-fraction)*14));
       });
     }
 
@@ -185,7 +195,7 @@
       cancelAnimationFrame(frame);
       frame = 0;
       last = null;
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       mobile = mobileQuery.matches;
       [width, height] = mobile ? mobileSize : desktop;
       svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
@@ -204,8 +214,17 @@
       tracks.forEach(update => update(p));
     }
 
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 6.3, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
-      if (last !== null) elapsed += Math.max(0, now-last);
+      if (last !== null) elapsed += advancePlayback(Math.max(0, now-last));
       last = now;
       render((elapsed % 6300)/6300);
       frame = requestAnimationFrame(tick);
@@ -222,6 +241,19 @@
     restart();
 
     host.__anim = {
+      time() { return (elapsed / 1000) % 6.3; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (seconds % (6.3)) * 1000;
+        beatClock.reset();
+        last = performance.now();
+        render((elapsed % 6300) / 6300);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { current = Math.max(0, Math.min(scenes.length-1, i)); restart(); },
       pause() { stopped = true; cancelAnimationFrame(frame); frame = 0; last = null; },
       resume() {

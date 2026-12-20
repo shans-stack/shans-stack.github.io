@@ -46,7 +46,18 @@
   const duration = 2900;
   const travel = 520;
 
+  const playbackCues = [
+    [{"s":0,"t":0.55,"label":["应用 → 存储服务","Application → Storage service"]},{"s":0.58,"t":1.31,"label":["存储服务 → 节点 A、节点 B","Storage service → Node A, Node B"]}],
+    [{"s":0,"t":0.96,"label":["S3、POSIX、KV Cache → 键值引擎","S3, POSIX, KV cache → Key-value engine"]},{"s":1,"t":1.56,"label":["键值引擎 → 持久数据","Key-value engine → Persistent data"]}],
+    [{"s":0,"t":0.55,"label":["训练数据 → 数据读取、已有缓存 → 缓存读取","Training data → Dataset read · Cached blocks → Cache read"]},{"s":0.58,"t":1.14,"label":["数据读取 → 训练任务、缓存读取 → 推理进程","Dataset read → Training job · Cache read → Inference worker"]}],
+    [{"s":0,"t":0.55,"label":["租户 A → 键空间 A、租户 B → 键空间 B","Tenant A → Keyspace A · Tenant B → Keyspace B"]},{"s":0.58,"t":1.28,"label":["键空间 A、键空间 B → 共享集群","Keyspace A, Keyspace B → Shared cluster"]}],
+    [{"s":0,"t":0.56,"label":["写入请求 → 自适应引擎","Write request → Adaptive I/O"]},{"s":0.6,"t":1.3,"label":["自适应引擎 → 数据片段、校验片段","Adaptive I/O → Data fragments, Parity fragments"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let index = 0, frame = 0, previous = null, elapsed = 0, packets = [], outcome;
@@ -134,26 +145,36 @@
     function paint() {
       const time = elapsed % duration;
       if (outcome) {
-        const value = reduced.matches || time >= outcome.time ? outcome.final : outcome.initial;
+        const value = (reduced.matches && !manualFrame) || time >= outcome.time ? outcome.final : outcome.initial;
         if (outcome.detail.textContent !== value) outcome.detail.textContent = value;
       }
-      if (reduced.matches) {
+      if ((reduced.matches && !manualFrame)) {
         for (const {marker} of packets) marker.setAttribute('opacity', 0);
         return;
       }
       for (const {path, length, marker, delay} of packets) {
         const progress = (time - delay) / travel;
-        const opacity = Math.max(0, Math.min(1, progress * 8, (1 - progress) * 8));
+        const landed = time >= delay + travel && time <= delay + travel + 110;
+        const opacity = landed ? .85 : Math.max(0, Math.min(1, progress * 8, (1 - progress) * 8));
         marker.setAttribute('opacity', opacity);
         if (!opacity) continue;
-        const {x, y} = path.getPointAtLength(length * progress);
+        const {x, y} = path.getPointAtLength(length * Math.min(1, progress));
         marker.setAttribute('x', x - 5.5);
         marker.setAttribute('y', y - 5.5);
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: duration / 1000, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
-      if (previous !== null) elapsed += Math.max(0, now - previous);
+      if (previous !== null) elapsed += advancePlayback(Math.max(0, now - previous));
       previous = now;
       paint();
       frame = requestAnimationFrame(tick);
@@ -186,9 +207,23 @@
     build();
     start();
     return {
+      time() { return (elapsed / 1000) % (duration / 1000); },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (seconds % (duration / 1000)) * 1000;
+        beatClock.reset();
+        previous = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         index = Math.max(0, Math.min(scenes.length - 1, i));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         previous = null;
         build();
       },

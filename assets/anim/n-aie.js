@@ -88,7 +88,17 @@
   ];
   const views = [[760, 320], [352, 400]];
 
+  const playbackCues = [
+    [{"s":0.2,"t":0.665,"label":["查看应用层","Highlight Application Layer"]},{"s":1.55,"t":2.015,"label":["查看基础设施层","Highlight Infrastructure Layer"]}],
+    [{"s":0.35,"t":1.17,"label":["应用请求 → NIM","Application Request → NIM"]}],
+    [{"s":0.2,"t":0.665,"label":["查看GPU Operator","Highlight GPU Operator"]},{"s":1.45,"t":1.915,"label":["查看Run:ai","Highlight Run:ai"]},{"s":2.6,"t":3.065,"label":["查看GPU 集群","Highlight GPU Cluster"]}],
+    [{"s":0.2,"t":0.665,"label":["查看应用新版","Highlight App Update"]},{"s":1.65,"t":2.115,"label":["查看基础设施新版","Highlight Infra Update"]}],
+    [{"s":1.1,"t":1.565,"label":["查看支持范围","Highlight Support Coverage"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const layout = matchMedia("(max-width: 640px)");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const ns = "http://www.w3.org/2000/svg";
@@ -157,9 +167,10 @@
       const distance = path.getTotalLength();
       effects.push((time, still) => {
         const phase = (time - start) / 0.78;
-        block.style.opacity = still ? 0 : Math.max(0, Math.min(1, phase * 9, (1 - phase) * 9));
-        if (!still && phase > 0 && phase < 1) {
-          const p = path.getPointAtLength(distance * phase);
+        const landed = phase >= 1 && phase <= 1.15;
+        block.style.opacity = still ? 0 : landed ? .85 : Math.max(0, Math.min(1, phase * 9, (1 - phase) * 9));
+        if (!still && phase > 0 && (phase < 1 || landed)) {
+          const p = path.getPointAtLength(distance * Math.min(1, phase));
           block.setAttribute("transform", "translate(" + p.x + " " + p.y + ")");
         }
       });
@@ -218,8 +229,17 @@
       for (const effect of effects) effect(elapsed % 5.1, still);
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 5.1, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += last === null ? 0 : Math.max(0, Math.min(50, now - last)) / 1000;
+      elapsed += advancePlayback(last === null ? 0 : Math.max(0, Math.min(50, now - last)) / 1000);
       last = now;
       render(false);
       raf = requestAnimationFrame(tick);
@@ -237,7 +257,7 @@
 
     function rebuild() {
       stop();
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       draw();
       render(motion.matches);
       if (onLayout) onLayout(ratio(), layout.matches);
@@ -250,6 +270,19 @@
     rebuild();
 
     return {
+      time() { return elapsed % 5.1; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.1);
+        beatClock.reset();
+        last = performance.now();
+        render(false);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         step = Math.max(0, Math.min(scenes.length - 1, i));
         rebuild();

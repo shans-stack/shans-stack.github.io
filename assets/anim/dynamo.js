@@ -194,7 +194,7 @@
         const progress = clamp((time - start) / (end - start));
         const pt = path.getPointAtLength(length * progress);
         item.setAttribute('transform', 'translate(' + pt.x + ' ' + pt.y + ')');
-        item.style.opacity = clamp((time - start) * 10) * clamp((end - time) * 10);
+        item.style.opacity = arrival(time, end) ? 0.9 : clamp((time - start) * 10) * clamp((end - time) * 10);
       });
     }
 
@@ -266,10 +266,7 @@
         tile(boxes[i], data);
         if (!arrivals[i].length) return;
         effects.push(time => {
-          const active = arrivals[i].reduce((highlight, arrived) => {
-            const pulse = time < arrived ? 0 : 1-clamp((time-arrived)/.65);
-            return Math.max(highlight, pulse);
-          }, 0);
+          const active = arrivals[i].some(arrived => time >= arrived) ? 1 : 0;
           outlines[i].style.strokeWidth = 1.25 + 2*active;
         });
       });
@@ -277,6 +274,33 @@
 
 function ratio() {
       return media.matches ? 360/482 : 920/376;
+    }
+
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 4.8;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[current];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      content.style.opacity = 1;
+      paint(elapsed);
     }
 
     function paint(time) {
@@ -288,6 +312,8 @@ function ratio() {
       width = size(920, 360);
       height = size(376, 482);
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       last = undefined;
       effects = [];
       svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
@@ -301,7 +327,7 @@ function ratio() {
     }
 
     function tick(now) {
-      elapsed += Math.min(.06, Math.max(0, (now - (last ?? now))/1000));
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(.06, Math.max(0, (now - (last ?? now))/1000)), settled);
       last = now;
       const time = elapsed % 4.8;
       content.style.opacity = clamp(time/.22) * clamp((4.8-time)/.26);
@@ -358,11 +384,47 @@ function ratio() {
         delete host.__anim;
       },
       ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => current
     };
     host.__anim = animation;
     return animation;
   }
+
+  const beatScenes = [
+    [
+      [0.34,1.092, "应用请求到达前端", "The request reaches the frontend"],
+      [1.38,2.132, "前端把请求交给推理进程", "The frontend dispatches to an inference worker"],
+      [2.44,3.172, "工作进程把输出送回前端", "The worker returns output to the frontend"],
+      [3.24,3.872, "前端流式返回 Token", "The frontend streams tokens to the application"]
+    ],
+    [
+      [0.5,1.252, "工作进程报告新缓存块", "The worker reports newly cached blocks"],
+      [1.3,2.032, "前缀索引收到释放事件", "The prefix index receives the eviction event"],
+      [2.48,3.212, "路由器读取缓存位置", "The router gets the cache locations"]
+    ],
+    [
+      [0.42,1.152, "路由器检查共享前缀", "The router checks the shared prefix"],
+      [1.64,2.392, "请求进入已缓存前缀的工作进程", "The request goes to the worker with cached prefix data"]
+    ],
+    [
+      [0.36,1.092, "路由器估算缓存与负载成本", "The router estimates cache reuse and load cost"],
+      [1.74,2.492, "请求转向负载较低的工作进程", "The request goes to the less-loaded worker"]
+    ],
+    [
+      [0.32,1.432, "前端协调预填充和解码工作进程", "The frontend coordinates prefill and decode workers"],
+      [1.92,3.21, "预填充端将 KV 副本传给解码端", "Prefill sends a KV copy to decode"],
+      [3.24,3.912, "解码端使用副本继续生成", "Decode resumes generation using the copy"]
+    ],
+    [
+      [0.34,1.072, "运行指标进入规划器", "Runtime metrics reach the planner"],
+      [1.44,2.172, "部署控制器收到实例目标", "The deploy controller receives the worker target"],
+      [2.5,3.232, "就绪工作进程加入路由候选", "Ready workers become eligible for routing"]
+    ]
+  ];
 
   (window.SSAnim ||= {})[id] = {steps: scenes.length, mount};
 })();

@@ -53,7 +53,18 @@
   const cycle = 4200;
   const bilingual = pair => pair[window.SS_LANG === 'en' ? 1 : 0];
 
+  const playbackCues = [
+    [{"s":0,"t":1.39,"label":["查询文件属性 → 元数据","Query attributes → Metadata"]}],
+    null,
+    [{"s":0,"t":0.95,"label":["文件范围 B → 前端","File range B → Frontend"]},{"s":0.95,"t":2.09,"label":["前端 → 分片 B","Frontend → Shard B"]}],
+    [{"s":0,"t":0.82,"label":["客户端 A → 文件 A、客户端 B → 文件 B","Client A → File A · Client B → File B"]},{"s":0.82,"t":1.68,"label":["文件 A → 分片 A、文件 B → 分片 B","File A → Shard A · File B → Shard B"]}],
+    [{"s":0,"t":1.39,"label":["原文件请求 → 分片 A","Same file request → Shard A"]}]
+  ];
+
   function mount(host, {paused = false, onLayout} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(NS, 'svg');
@@ -187,22 +198,32 @@
         const {packet,path,length,start,duration,repeat,direction,open,pos} = flow;
         const local = t-start;
         const progress = (repeat && local >= 0 ? local % repeat : local) / duration;
-        const fraction = reduce.matches ? 0.82 - pos*0.14 : progress;
-        const visible = reduce.matches || (fraction >= 0 && fraction <= 1);
+        const fraction = (reduce.matches && !manualFrame) ? 0.82 - pos*0.14 : progress;
+        const landed = !repeat && local >= duration && local <= duration + 120;
+        const visible = (reduce.matches && !manualFrame) || (fraction >= 0 && (fraction <= 1 || landed));
         packet.style.visibility = visible ? 'visible' : 'hidden';
         if (!visible) continue;
-        const at = path.getPointAtLength((direction === 1 ? fraction : 1-fraction)*length);
+        const at = path.getPointAtLength((direction === 1 ? Math.min(1, fraction) : Math.max(0, 1-fraction))*length);
         packet.setAttribute('transform', `translate(${at.x} ${at.y})`);
-        packet.style.opacity = reduce.matches ? 1 :
-          Math.min(1, fraction*12, (1-fraction)*(open ? 8 : 13));
+        packet.style.opacity = (reduce.matches && !manualFrame) ? 1 :
+          landed ? .85 : Math.min(1, fraction*12, (1-fraction)*(open ? 8 : 13));
       }
       for (const {group,reveal} of reveals) {
-        group.style.opacity = reduce.matches ? 1 : Math.max(.32, Math.min(1, (t-reveal)/220));
+        group.style.opacity = (reduce.matches && !manualFrame) ? 1 : Math.max(.32, Math.min(1, (t-reveal)/220));
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: cycle / 1000, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, now-previous);
+      elapsed += advancePlayback(Math.max(0, now-previous));
       previous = now;
       render(elapsed % cycle);
       frame = requestAnimationFrame(tick);
@@ -217,7 +238,7 @@
 
     function show(index) {
       step = Math.max(0, Math.min(scenes.length-1,index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       rebuild();
       run();
     }
@@ -235,6 +256,20 @@
     document.fonts.ready.then(() => { if (!destroyed) rebuild(); });
 
     const control = {
+      time() { return (elapsed / 1000) % (cycle / 1000); },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (seconds % (cycle / 1000)) * 1000;
+        beatClock.reset();
+        previous = performance.now();
+        manualFrame = true;
+        try { render(elapsed % cycle); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { paused = false; run(); },

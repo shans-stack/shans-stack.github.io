@@ -168,7 +168,7 @@ SCENE.modes[2]={enter(S){const E=E_();S.v.A=[];S.v.B=[];S.v.Bp=[];for(let i=0;i<
    settx(o.wt,lv>0.6?'很高':lv>0.3?'升高':'较低','st '+(lv>0.6?'rose-t':lv>0.3?'ochre-t':'sage-t'));o.wt.style.opacity=n?fa:0};
   wear(A,usedA);wear(B,usedB)}};
 /* 第 4 步 */
-SCENE.modes[3]={frame(t){const E=E_(),s=L_().s4;E.s4.forEach((r,i)=>{const t0=0.3+i*1.1,u=sm(ramp(t,t0,t0+0.8));const uw=s.bw*(1-r.frac),pw=s.bw*r.frac;
+SCENE.modes[3]={frame(t){const E=E_(),s=L_().s4;E.s4.forEach((r,i)=>{const t0=0.3+i*1.3,u=sm(ramp(t,t0,t0+0.8));const uw=s.bw*(1-r.frac),pw=s.bw*r.frac;
   r.u.setAttribute('width',(uw*u).toFixed(1));const v=sm(ramp(t,t0+0.8,t0+1.2));r.p.setAttribute('x',(s.bx+uw).toFixed(1));r.p.setAttribute('width',(pw*v).toFixed(1));r.t.style.opacity=v})}};
 /* 第 5 步：8 块数据依次经过缩减，相同的只剩一个指针，相似的只剩差异，其余压短 */
 const K5=['u','u','d','s','u','d','s','u'];
@@ -196,6 +196,53 @@ return SCENE;
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 var NS='http://www.w3.org/2000/svg';
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+let elapsed=0;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:0,list:[
+        {s:0,t:0.45,label:lang()==='en'?"Raw capacity":"裸容量"},
+        {s:0.75,t:1.2,label:lang()==='en'?"Usable capacity after protection overhead":"扣除保护开销后的可用容量"},
+        {s:1.5,t:Math.max(0,E.s1.length-1)*.75+.45,label:lang()==='en'?"Effective capacity including data reduction":"考虑数据缩减后的有效容量"},
+      ]};
+    }
+    case 1: {
+      return {T:0,list:[
+        {s:0,t:0.45,label:lang()==='en'?"Compare media capacities":"比较介质容量"},
+        {s:0.6,t:Math.max(...E.s2.map(r=>r.length-1))*.6+.45,label:lang()==='en'?"Compare relative media costs":"比较相对介质成本"},
+      ]};
+    }
+    case 3: {
+      return {T:0,list:[
+        {s:0.3,t:1.52,label:lang()==='en'?"Reveal the parity share of the narrower stripe":"显示较窄条带的校验占比"},
+        {s:1.6,t:2.82,label:lang()==='en'?"Reveal the parity share of the wider stripe":"显示较宽条带的校验占比"},
+      ]};
+    }
+    case 4: {
+      return {T:11,list:[
+        {s:0,t:0.45,label:lang()==='en'?"Logical data is ready for reduction":"逻辑数据准备缩减"},
+        {s:0.5,t:10.0,label:lang()==='en'?"Deduplication, similarity reduction and compression":"去重、相似性缩减与压缩"},
+      ]};
+    }
+    case 5: {
+      return {T:0,list:[
+        {s:0,t:0.45,label:lang()==='en'?"Acquisition cost components":"购置成本组成"},
+        {s:0.85,t:Math.max(0,E.s6.length-1)*.85+.45,label:lang()==='en'?"Annualized cost components":"年度成本组成"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 host.classList.add('ssa-'+ID);host.innerHTML='';
 const svg=document.createElementNS(NS,'svg');svg.setAttribute('class',ID+'-scene');svg.setAttribute('role','img');host.appendChild(svg);
@@ -203,7 +250,7 @@ const btn=document.createElement('button');btn.className='ssa-tgl';btn.type='but
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mq=matchMedia('(max-width: 640px)');
 const qs=new URLSearchParams(location.search);
-let L=null,E={},S={items:[],v:{}},step=0,T0=0,raf=0,paused=!!opts.paused,pausedAt=0,dead=false,tgl=false;
+let L=null,E={},S={items:[],v:{}},step=0,raf=0,paused=!!opts.paused,dead=false,tgl=false;
 /* 文字：中文原样，英文取 EN；手机版放不下时取 ENM 的短写法 */
 function T(s){if(lang()!=='en')return s;if(L&&L.mobile&&ENM[s]!==undefined)return ENM[s];return EN[s]!==undefined?EN[s]:s}
 /* ---------- 画图小工具 ---------- */
@@ -244,33 +291,45 @@ function applyVis(){
 }
 function setBtn(){const TG=SCENE.toggle;if(!TG)return;btn.textContent='⇄ '+T(TG.label[tgl?1:0]);btn.setAttribute('aria-label',T(TG.aria)+T(TG.now[tgl?1:0]))}
 function newSim(){S.items.forEach(o=>o.remove());S={items:[],v:{}}}
-function loop(now){const t=Math.max(0,(now-T0)/1000);SCENE.modes[step].frame(t,S);raf=requestAnimationFrame(loop)}
-function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;raf=requestAnimationFrame(loop)}
-function enter(i){
+
+function loop(now){
+  const dt=advancePlayback(now,elapsed);
+  if(dt>0){elapsed+=dt;const t=elapsed;SCENE.modes[step].frame(t,S)}
+  raf=requestAnimationFrame(loop);
+}
+function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);newSim();
   SCENE.reset&&SCENE.reset(S);
   applyVis();
   const m=SCENE.modes[i];m.enter&&m.enter(S);
-  if(reduce){m.frame((SCENE.still||[])[i]||2,S);return}
-  m.frame(0,S);T0=pausedAt=performance.now();go();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;elapsed=target??(reduce?((SCENE.still||[])[i]||2):0);
+  m.frame(elapsed,S);go();
 }
 if(SCENE.toggle){const TG=SCENE.toggle;tgl=qs.get(TG.param)===TG.on;
   btn.addEventListener('click',()=>{tgl=!tgl;setBtn();if(step===TG.step)enter(step)})}
 function build(){L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);
   SCENE.build(L,E);E.pk=el('g',{class:'pklayer'});SCENE.over&&SCENE.over(L,E);
   setBtn();svg.setAttribute('aria-label',T(ARIA));if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile)}
-function rebuild(){build();enter(step)}
+function rebuild(){
+  const position=paused&&true?(elapsed):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();enter(0);
 const ctrl={
+  beats(){return activeBeats},
+  time(){return elapsed},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(SCENE.modes.length-1,i)))},
-  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf);pausedAt=performance.now()},
-  resume(){if(!paused)return;paused=false;T0+=performance.now()-pausedAt;go()},
+  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf)},
+  resume(){if(!paused)return;paused=false;go()},
   destroy(){dead=true;cancelAnimationFrame(raf);mq.removeEventListener('change',rebuild);document.removeEventListener('ss-lang',onLang);host.innerHTML='';host.classList.remove('ssa-'+ID)},
   ratio(){return L.W/L.H},
   step(){return step},
-  sim(){return {step,t:(performance.now()-T0)/1000,v:S.v,n:S.items.length,tgl}}
+  sim(){return {step,t:elapsed,v:S.v,n:S.items.length,tgl}}
 };
 host.__anim=ctrl;
 return ctrl;

@@ -34,7 +34,18 @@
     )
   ];
 
+  const playbackCues = [
+    [{"s":0.35,"t":1.86,"label":["请求与负载配置 → 推理端点 → 结果记录","Requests and profile → Inference endpoint → Recorded metrics"]}],
+    [{"s":0.45,"t":0.74,"label":["预热","Warmup"]},{"s":1.35,"t":1.64,"label":["有效测量","measurement"]},{"s":2.25,"t":2.54,"label":["收尾","Cooldown"]}],
+    [{"s":0.58,"t":3.966,"label":["同一负载采用不同发起节奏","The same workload can use different pacing"]}],
+    [{"s":0.544,"t":0.834,"label":["串行边界","Serial bound"]},{"s":1.12,"t":1.41,"label":["吞吐边界","Throughput bound"]},{"s":1.948,"t":2.238,"label":["串行边界","Serial bound"]},{"s":2.452,"t":3.246,"label":["吞吐边界","Throughput bound"]}],
+    [{"s":0.22,"t":2.96,"label":["时延目标、实际请求速率","Latency target · Achieved request rate"]}],
+    [{"s":0.35,"t":0.85,"label":["负载点 → 配置与窗口","Load point → Settings and window"]},{"s":1,"t":1.5,"label":["配置与窗口 → JSON / CSV","Settings and window → JSON / CSV"]}]
+  ];
+
   function mount(host, { onLayout, paused = false } = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -91,7 +102,8 @@
           const p = track.getPointAtLength(length * clamp(progress));
           packet.setAttribute('x', p.x - 4.5);
           packet.setAttribute('y', p.y - 4.5);
-          packet.style.opacity = still ? 0 : clamp(progress * 10) * clamp((1 - progress) * 10);
+          const landed = progress >= 1 && (progress - 1) * duration <= .12;
+          packet.style.opacity = still ? 0 : landed ? .85 : clamp(progress * 10) * clamp((1 - progress) * 10);
         });
       }
     }
@@ -194,8 +206,17 @@
     }
     const diagram = { flow, timelines, phases, graph };
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function frame(now) {
-      elapsed += Math.max(0, (now - last) / 1000);
+      elapsed += advancePlayback(Math.max(0, (now - last) / 1000));
       last = now;
       const t = elapsed % 6;
       effects.forEach(effect => effect(t, false));
@@ -209,7 +230,7 @@
     }
     function show(index) {
       step = Math.max(0, Math.min(scenes.length - 1, index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       effects = [];
       svg.replaceChildren();
       svg.dataset.step = step + 1;
@@ -235,6 +256,19 @@
     layout();
 
     const controller = {
+      time() { return elapsed % 6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (6);
+        beatClock.reset();
+        last = performance.now();
+        effects.forEach(effect => effect(elapsed % 6, false));
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() {
         paused = true;

@@ -2,7 +2,17 @@
   const id = 'b-clickbench';
   const ns = 'http://www.w3.org/2000/svg';
 
+  const playbackCues = [
+    [{"s":0,"t":2.09,"label":["扫描、筛选、聚合","Scan · Filter · Aggregate"]}],
+    [{"s":0,"t":0,"label":["准备数据","Prepare Data"]},{"s":0,"t":1.92,"label":["准备数据 → 装载数据 → 执行查询","Prepare Data → Load Data → Run Queries"]}],
+    [{"s":0,"t":0,"label":["首轮 · 冷跑","First · Cold"]},{"s":0,"t":1.92,"label":["首轮 · 冷跑 → 第二轮 · 热跑 → 第三轮 · 热跑","First · Cold → Second · Hot → Third · Hot"]}],
+    [{"s":0,"t":0,"label":["逐查询用时","Per-Query Time"]},{"s":0,"t":1.92,"label":["几何平均","Geometric Mean"]}],
+    [{"s":0,"t":1.8,"label":["按轮次加权汇总几何平均","Compute the Weighted Geometric Mean Across Runs"]}]
+  ];
+
   function mount(host, { onLayout } = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(ns, 'svg');
@@ -129,10 +139,19 @@
     function ratio() { return width / height; }
     function paint(t) { updates.forEach(update => update(t)); }
     function stop() { cancelAnimationFrame(frame); frame = 0; }
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 5.1, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
       const delta = Math.max(0, now - last);
       last = now;
-      elapsed = Math.min(5100, elapsed + delta);
+      elapsed = Math.min(5100, elapsed + advancePlayback(delta));
       paint(elapsed / 1000);
       frame = elapsed < 5100 ? requestAnimationFrame(tick) : 0;
     }
@@ -144,7 +163,7 @@
     function show(index) {
       stop();
       current = Math.max(0, Math.min(scenes.length - 1, index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       updates = [];
       labels = [];
       svg.replaceChildren();
@@ -170,6 +189,19 @@
     layout();
 
     const controller = {
+      time() { return elapsed / 1000; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (Math.min(seconds, 5.1)) * 1000;
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed / 1000);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() { paused = true; stop(); },
       resume() { paused = false; start(); },

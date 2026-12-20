@@ -2,7 +2,18 @@
   const id = 'b-tpcds';
   const ns = 'http://www.w3.org/2000/svg';
 
+  const playbackCues = [
+    [{"s":0.18,"t":0.94,"label":["门店与网页、目录销售 → 零售数据表","Store and Web, Catalog Sales → Retail Tables"]},{"s":1.1,"t":1.86,"label":["零售数据表 → 分析 SQL","Retail Tables → Analytical SQL"]}],
+    [{"s":0.18,"t":0.94,"label":["比例因子 → dsdgen、查询模板 → dsqgen","Scale Factor → dsdgen · Query Templates → dsqgen"]},{"s":1.1,"t":1.86,"label":["dsdgen → 基础与刷新数据、dsqgen → 各查询流 SQL","dsdgen → Base and · dsqgen → SQL Streams"]}],
+    [{"s":0.25,"t":2.65,"label":["Power · 单查询流 → 受测数据库","Power · One Stream → Database Under Test"]}],
+    [{"s":0.18,"t":0.94,"label":["并发查询 1 → 数据维护 1","Throughput 1 → Maintenance 1"]},{"s":1.1,"t":1.86,"label":["数据维护 1 → 并发查询 2","Maintenance 1 → Throughput 2"]},{"s":2.02,"t":2.78,"label":["并发查询 2 → 数据维护 2","Throughput 2 → Maintenance 2"]}],
+    [{"s":0.18,"t":0.94,"label":["阶段耗时、比例因子、Sq 决定查询数及 Power、Load 时间项权重 → QphDS@SF","Phase, Factor, Sq sets query count and weights Power and Load → QphDS@SF"]}],
+    [{"s":0.18,"t":0.94,"label":["TPC-DS → 零售数据、TPCx-AI → 加载与预处理","TPC-DS → Retail Data · TPCx-AI → Preprocess"]},{"s":1.1,"t":1.86,"label":["零售数据 → SQL 与维护、加载与预处理 → 训练与推理","Retail Data → SQL and · Load and → Train and Serve"]},{"s":2.02,"t":2.78,"label":["SQL 与维护 → 查询性能、训练与推理 → 校验预测质量","Maintenance → Performance · Train and Serve → Validate"]}]
+  ];
+
   function mount(host, { onLayout, paused = false } = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(ns, 'svg');
@@ -154,8 +165,17 @@
     function paint(t) { updates.forEach(update => update(t)); }
     function stop() { cancelAnimationFrame(frame); frame = 0; }
 
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: duration / 1000, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
-      elapsed = Math.min(duration, elapsed + Math.max(0, now - last));
+      elapsed = Math.min(duration, elapsed + advancePlayback(Math.max(0, now - last)));
       last = now;
       paint(elapsed / 1000);
       frame = elapsed < duration ? requestAnimationFrame(tick) : 0;
@@ -170,7 +190,7 @@
     function show(index) {
       stop();
       current = Math.max(0, Math.min(scenes.length - 1, index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       updates = [];
       labels = [];
       svg.replaceChildren();
@@ -197,6 +217,19 @@
     layout();
 
     const controller = {
+      time() { return elapsed / 1000; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (Math.min(seconds, duration / 1000)) * 1000;
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed / 1000);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() { paused = true; stop(); },
       resume() { paused = false; start(); },

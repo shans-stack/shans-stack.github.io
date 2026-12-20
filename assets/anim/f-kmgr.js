@@ -59,7 +59,18 @@
     }
   ];
 
+  const playbackCues = [
+    [{"s":0.1,"t":1.32,"label":["期望状态、实际状态 → 管理控制器","Desired State, Observed State → Controller"]},{"s":1.4,"t":2.57,"label":["管理控制器 → 集群控制平面、GPU 节点池","Controller → Control Plane, GPU Node Pool"]}],
+    [{"s":0.1,"t":2.32,"label":["待部署节点 → 创建、已有集群 → 纳管、创建 → 新受管集群、纳管 → 原集群","New Nodes → Provision · Existing Cluster → Import · Provision → New Cluster · Import → Original Cluster"]}],
+    [{"s":0.1,"t":1.02,"label":["配置基线 → 控制器","Baseline → Controller"]},{"s":1.15,"t":2.57,"label":["控制器 → 网络、存储、GPU","Controller → Network, Storage, GPU"]}],
+    [{"s":0.1,"t":2.32,"label":["新节点 → 注册与就绪、待移除节点 → 排空节点、注册与就绪 → 容量加入、排空节点 → 容量回收","New Node → Register · Leaving Node → Drain · Register → Capacity Added · Drain → Capacity Removed"]}],
+    [{"s":0.12,"t":1.04,"label":["控制平面 → 节点批次","Control Plane → Worker Batch"]},{"s":1.3,"t":2.22,"label":["节点批次 → 通过验证","Worker Batch → Verified"]}],
+    [{"s":0.15,"t":2.62,"label":["管理关系和底层资源分别处理","Handle management and resources separately"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const compact = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let current = 0, frame, last, elapsed, svg, movers, marks;
@@ -153,8 +164,17 @@
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 4.6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, Math.min((now - last) / 1000, .05));
+      elapsed += advancePlayback(Math.max(0, Math.min((now - last) / 1000, .05)));
       last = now;
       paint(elapsed % 4.6);
       frame = requestAnimationFrame(tick);
@@ -170,7 +190,7 @@
 
     function show(index) {
       current = Math.max(0, Math.min(scenes.length - 1, index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       movers = [];
       marks = new Set();
       const mobile = compact.matches, width = mobile ? 360 : 880, height = mobile ? 360 : 330;
@@ -196,6 +216,19 @@
     document.addEventListener('ss-lang', rebuild);
     onLayout?.(ratio(), compact.matches);
     const controller = {
+      time() { return elapsed % 4.6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (4.6);
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed % 4.6, false);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { if (paused) { paused = false; resumeFrames(); } },

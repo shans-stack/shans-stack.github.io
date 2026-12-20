@@ -134,7 +134,7 @@
         const progress = clamp((time - start) / (end - start));
         const pt = path.getPointAtLength(length * progress);
         item.setAttribute('transform', 'translate(' + pt.x + ' ' + pt.y + ')');
-        item.style.opacity = clamp((time - start) * 10) * clamp((end - time) * 10);
+        item.style.opacity = arrival(time, end) ? 0.9 : clamp((time - start) * 10) * clamp((end - time) * 10);
       });
     }
 
@@ -202,10 +202,7 @@
         tile(boxes[i], data);
         if (!arrivals[i].length) return;
         effects.push(time => {
-          const active = arrivals[i].reduce((highlight, arrived) => {
-            const pulse = time < arrived ? 0 : 1-clamp((time-arrived)/.65);
-            return Math.max(highlight, pulse);
-          }, 0);
+          const active = arrivals[i].some(arrived => time >= arrived) ? 1 : 0;
           outlines[i].style.strokeWidth = 1.25 + 2*active;
         });
       });
@@ -288,6 +285,33 @@
       return media.matches ? 360/482 : 920/376;
     }
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 4.8;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[current];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      content.style.opacity = 1;
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const effect of effects) effect(time);
     }
@@ -297,6 +321,8 @@
       width = size(920, 360);
       height = size(376, 482);
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       last = undefined;
       effects = [];
       svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
@@ -312,7 +338,7 @@
     }
 
     function tick(now) {
-      elapsed += Math.min(.06, Math.max(0, (now - (last ?? now))/1000));
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(.06, Math.max(0, (now - (last ?? now))/1000)), settled);
       last = now;
       const time = elapsed % 4.8;
       content.style.opacity = clamp(time/.22) * clamp((4.8-time)/.26);
@@ -369,11 +395,37 @@
         delete host.__anim;
       },
       ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => current
     };
     host.__anim = animation;
     return animation;
   }
+
+  const beatScenes = [
+    [
+      [0.44,1.392, "控制输入推动模拟状态前进", "Control inputs advance the simulated state"],
+      [1.54,2.392, "更新后观察变化的状态", "Observe the changed state after the update"]
+    ],
+    [
+      [0.54,2.052, "从同一模拟状态生成传感器样本和标签", "The same simulated state yields sensor samples and labels"]
+    ],
+    [
+      [0.54,2.052, "变化的场景条件生成不同样本", "Changing scene conditions generates varied samples"]
+    ],
+    [
+      [0.36,1.992, "生成的观测进入训练", "Generated observations go to training"],
+      [2.32,3.052, "训练结果形成模型", "Training produces the model"]
+    ],
+    [
+      [0.4,1.172, "模拟与真实观测进入对照", "Simulated and real observations enter comparison"],
+      [1.62,2.372, "发现的差异标出覆盖缺口", "Discrepancies reveal coverage gaps"],
+      [2.68,3.412, "反馈回到模拟输入", "Feedback returns to the simulation input"]
+    ]
+  ];
 
   (window.SSAnim ||= {})[id] = {steps: scenes.length, mount};
 })();

@@ -65,7 +65,17 @@ const SCENES = [
   }
 ];
 
+const playbackCues = [
+  [{"s":0,"t":1.28,"label":["设备、地面、相机 → Kit 场景","Equipment, Floor, Camera → Stage in Kit"]}],
+  [{"s":0,"t":1.1,"label":["资产层、场景层 → Kit 场景","Asset layer, Scene layer → Stage in Kit"]}],
+  [{"s":0,"t":0.78,"label":["OpenUSD Stage → Omniverse Kit","OpenUSD stage → Omniverse Kit"]},{"s":0.84,"t":1.62,"label":["Omniverse Kit → 渲染、物理","Omniverse Kit → Rendering, Physics"]}],
+  [{"s":0,"t":0.78,"label":["场景属性 → PhysX","Scene properties → PhysX"]},{"s":0.84,"t":1.62,"label":["PhysX → 箱体下落","PhysX → Crate falls"]}],
+  [{"s":0,"t":0.78,"label":["场景采样 → Replicator","Scene sample → Replicator"]},{"s":0.84,"t":1.62,"label":["Replicator → 图像、标注","Replicator → Image, Annotations"]}]
+];
+
 function mount(host, options = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const compact = matchMedia("(max-width: 640px)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -198,8 +208,17 @@ function mount(host, options = {}) {
     return crate;
   }
 
+  function playbackSpec() {
+    const list = playbackCues[index];
+    return list?.length ? {T: finish, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function tick(now) {
-    elapsed += Math.max(0, now - last) / 1000;
+    elapsed = Math.min(finish, elapsed + advancePlayback(Math.max(0, now - last) / 1000));
     last = now;
     paint(elapsed);
     if (elapsed < finish) frame = requestAnimationFrame(tick);
@@ -225,7 +244,7 @@ function mount(host, options = {}) {
 
   function show(step) {
     index = Math.max(0, Math.min(SCENES.length - 1, step));
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     draw();
     run();
   }
@@ -235,6 +254,19 @@ function mount(host, options = {}) {
   reduced.addEventListener("change", run);
   layoutChanged();
   const controller = {
+    time() { return elapsed; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = Math.min(seconds, finish);
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show, ratio, step: () => index,
     pause() { paused = true; cancelAnimationFrame(frame); },
     resume() { if (paused) { paused = false; run(); } },

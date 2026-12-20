@@ -60,7 +60,17 @@
     return el;
   }
 
+  const playbackCues = [
+    [{"s":0.42,"t":1.06,"label":["L1 · 显存 → L2 · 主机内存","L1 · GPU Memory → L2 · Host Memory"]},{"s":1.06,"t":1.74,"label":["L2 · 主机内存 → L3 · 外部存储","L2 · Host Memory → L3 · External Store"]}],
+    {"desktop":[{"s":0.42,"t":2.4993548,"label":["HiRadixTree → L1 · 显存、L2 · 主机内存","HiRadixTree → L1 · GPU Memory, L2 · Host Memory"]}],"mobile":[{"s":0.42,"t":3.2412903,"label":["HiRadixTree → L1 · 显存、L2 · 主机内存","HiRadixTree → L1 · GPU Memory, L2 · Host Memory"]}]},
+    [{"s":0.42,"t":1.1,"label":["L3 · 外部存储 → L2 · 主机内存","L3 · External Store → L2 · Host Memory"]}],
+    {"desktop":[{"s":0.42,"t":1.6406452,"label":["L2 · 主机内存 → L1 · 显存","L2 · Host Memory → L1 · GPU Memory"]}],"mobile":[{"s":0.42,"t":1.6212903,"label":["L2 · 主机内存 → L1 · 显存","L2 · Host Memory → L1 · GPU Memory"]}]},
+    [{"s":0.42,"t":1.06,"label":["L1 · 显存 → L2 · 主机内存","L1 · GPU Memory → L2 · Host Memory"]},{"s":1.06,"t":1.74,"label":["L2 · 主机内存 → L3 · 外部存储","L2 · Host Memory → L3 · External Store"]}]
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     host.classList.add(id + '-anim');
     const svg = element(host, 'svg', { role: 'img' });
     const media = matchMedia('(max-width: 640px)');
@@ -197,8 +207,17 @@
       paint(motion.matches ? Math.max(0, duration - 1) : elapsed);
     }
 
+    function playbackSpec() {
+      const list = (playbackCues[step]?.desktop || playbackCues[step]?.mobile) ? playbackCues[step][media.matches ? "mobile" : "desktop"] : playbackCues[step];
+      return list?.length ? {T: duration, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, (now - last) / 1000);
+      elapsed += advancePlayback(Math.max(0, (now - last) / 1000));
       last = now;
       if (duration && elapsed >= duration) elapsed %= duration;
       paint(elapsed);
@@ -214,13 +233,26 @@
     }
 
     function rebuild() {
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       draw();
       if (opts.onLayout) opts.onLayout(ratio(), media.matches);
       play();
     }
 
     const control = {
+      time() { return elapsed % duration; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (duration);
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         step = Math.max(0, Math.min(scenes.length - 1, i));
         rebuild();

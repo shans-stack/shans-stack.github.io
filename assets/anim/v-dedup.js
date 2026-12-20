@@ -226,7 +226,7 @@ SCENE.modes[1]={frame(t){const E=E_(),per=7,u=t%per,fa=loopFade(u,per);
     for(let c=j*o.gs;c<j*o.gs+o.gs;c++)o.newC[c].setAttribute('class','cel '+(c===5?'r':'s')+(on&&!bad?'':''));
     if(on&&bad)again=o.gs});
    if(u>3.8){const en=window.SS_LANG==='en';settx(o.res,'','st rose-t');o.res.textContent=en?'Stored again: '+again+(again===1?' cell':' cells'):'要再存 '+again+' 格';o.res.style.opacity=fa;
-     o.tb.textContent=en?'Fingerprint table: '+nb+' rows':'指纹表 '+nb+' 行';o.tb.style.opacity=fa}else{o.res.style.opacity=0;o.tb.style.opacity=0}})}};
+     o.tb.textContent=en?'Fingerprint table: '+nb+' rows':'指纹表 '+nb+' 行';o.tb.style.opacity=fa}else{settx(o.res,'','st rose-t');o.res.style.opacity=0;o.tb.textContent='';o.tb.style.opacity=0}})}};
 /* 第 3 步：CNode 1 写 A（表里没有，存下），CNode 3 写 A（查到，只记指针） */
 SCENE.modes[2]={enter(S){S.v.a=pk();S.v.b=pk();S.v.q=dot('ok',7)},
  frame(t,S){const E=E_(),L=L_(),s=L.s4,h=E.h4,per=9,u=t%per,fa=loopFade(u,per);const ax=C(h.a).x,bx=h.bx,cy=s.cny+s.cnh/2,dx=s.cnw/2-(L.mobile?16:26);
@@ -293,12 +293,70 @@ return SCENE;
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 var NS='http://www.w3.org/2000/svg';
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+let elapsed=0;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:10,list:[
+        {s:0,t:0.35,label:lang()==='en'?"Input chunks await fingerprint checks":"输入块等待指纹检查"},
+        {s:0.4,t:9.15,label:lang()==='en'?"Store new chunks and reference matching fingerprints":"新指纹存块，重复指纹存引用"},
+      ]};
+    }
+    case 1: {
+      return {T:7,list:[
+        {s:0.5,t:3.55,label:lang()==='en'?"Compare matching at each chunk granularity":"逐块比较匹配粒度"},
+        {s:3.8,t:4.15,label:lang()==='en'?"Reveal rewritten data and fingerprint indexes":"展示重存数据与指纹索引"},
+      ]};
+    }
+    case 2: {
+      return {T:9,list:[
+        {s:0.3,t:3.6,label:lang()==='en'?"The first CNode writes new data":"首个 CNode 写入新数据"},
+        {s:4.2,t:7.15,label:lang()==='en'?"Another CNode reuses the shared fingerprint":"其他 CNode 复用共享指纹"},
+      ]};
+    }
+    case 3: {
+      return {T:9.5,list:[
+        {s:0.2,t:1.45,label:lang()==='en'?"Acknowledge the persisted write":"写入持久化后确认"},
+        {s:1.9,t:4.2,label:lang()==='en'?"Chunk and reduce content during migration":"迁移时按内容切块和缩减"},
+        {s:4.4,t:6.3,label:lang()==='en'?"Assemble aligned stripes":"组织对齐条带"},
+      ]};
+    }
+    case 4: {
+      return {T:6,list:[
+        {s:0.6,t:1.65,label:lang()==='en'?"Strong fingerprints check identical content":"强指纹检查相同内容"},
+        {s:1.75,t:2.8,label:lang()==='en'?"Similarity fingerprints find similar content":"相似指纹查找相似内容"},
+      ]};
+    }
+    case 5: {
+      return {T:6,list:[
+        {s:0.6,t:1.05,label:lang()==='en'?"Ordinary chunks contain reusable reference content":"普通块包含重复参考内容"},
+        {s:1.1,t:2.85,label:lang()==='en'?"Reuse the reference dictionary and store the delta":"复用参考字典并保存差异"},
+      ]};
+    }
+    case 6: {
+      return {T:7,list:[
+        {s:0.3,t:2.25,label:lang()==='en'?"Compare reduction gains with read cost":"对照缩减收益与读取开销"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 host.classList.add('ssa-'+ID);host.innerHTML='';
 const svg=document.createElementNS(NS,'svg');svg.setAttribute('class',ID+'-scene');svg.setAttribute('role','img');host.appendChild(svg);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const mq=matchMedia('(max-width: 640px)');
-let L=null,E={},S={items:[],v:{}},step=0,T0=0,raf=0,paused=!!opts.paused,pausedAt=0,dead=false;
+let L=null,E={},S={items:[],v:{}},step=0,raf=0,paused=!!opts.paused,dead=false;
 /* 文字：中文原样，英文取 EN；手机版放不下时取 ENM 的短写法 */
 function T(s){if(lang()!=='en')return s;if(L&&L.mobile&&ENM[s]!==undefined)return ENM[s];return EN[s]!==undefined?EN[s]:s}
 /* ---------- 画图小工具 ---------- */
@@ -336,28 +394,40 @@ function applyVis(){
   svg.querySelectorAll('[data-show]').forEach(g=>g.classList.toggle('hid',!g.dataset.show.split(' ').includes(String(step+1))));
 }
 function newSim(){S.items.forEach(o=>o.remove());S={items:[],v:{}}}
-function loop(now){const t=Math.max(0,(now-T0)/1000);SCENE.modes[step].frame(t,S);raf=requestAnimationFrame(loop)}
-function go(){cancelAnimationFrame(raf);if(paused||dead||reduced.matches)return;raf=requestAnimationFrame(loop)}
-function enter(i){
+
+function loop(now){
+  const dt=advancePlayback(now,elapsed);
+  if(dt>0){elapsed+=dt;const t=elapsed;SCENE.modes[step].frame(t,S)}
+  raf=requestAnimationFrame(loop);
+}
+function go(){cancelAnimationFrame(raf);if(paused||dead||reduced.matches)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);newSim();
   SCENE.reset&&SCENE.reset(S);
   applyVis();
   const m=SCENE.modes[i];m.enter&&m.enter(S);
-  if(reduced.matches){m.frame((SCENE.still||[])[i]||2,S);return}
-  m.frame(0,S);T0=pausedAt=performance.now();go();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;elapsed=target??(reduced.matches?((SCENE.still||[])[i]||2):0);
+  m.frame(elapsed,S);go();
 }
 function build(){L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);
   SCENE.build(L,E);E.pk=el('g',{class:'pklayer'});SCENE.over&&SCENE.over(L,E);
   svg.setAttribute('aria-label',T(ARIA));if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile)}
-function rebuild(){build();enter(step)}
+function rebuild(){
+  const position=paused&&true?(elapsed):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 reduced.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();enter(0);
 const ctrl={
+  beats(){return activeBeats},
+  time(){return elapsed},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(SCENE.modes.length-1,i)))},
-  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf);pausedAt=performance.now()},
-  resume(){if(!paused)return;paused=false;T0+=performance.now()-pausedAt;go()},
+  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf)},
+  resume(){if(!paused)return;paused=false;go()},
   destroy(){dead=true;cancelAnimationFrame(raf);mq.removeEventListener('change',rebuild);reduced.removeEventListener('change',rebuild);document.removeEventListener('ss-lang',onLang);host.innerHTML='';host.classList.remove('ssa-'+ID);delete host.__anim},
   ratio(){return L.W/L.H},
   step(){return step}

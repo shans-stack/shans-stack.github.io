@@ -82,7 +82,17 @@
     return reversed ? points.reverse() : points;
   }
 
+  const playbackCues = [
+    [{"s":0.14,"t":1.99,"label":["WEKApod、合格平台 → NeuralMesh","WEKApod, Qualified Platform → NeuralMesh"]}],
+    [{"s":0.12,"t":2.3,"label":["WEKA 存储节点 → 处理器与内存、TLC NVMe、网卡","WEKA Storage Node → CPU and Memory, TLC NVMe, Network Adapters"]}],
+    [{"s":0.16,"t":2.04,"label":["WEKA 存储节点 → 叶交换机 A、WEKA 存储节点 → 叶交换机 B、管理网络 → WEKA 存储节点","WEKA Storage Node → Leaf Switch A · WEKA Storage Node → Leaf Switch B · Management Network → WEKA Storage Node"]}],
+    [{"s":0.12,"t":2.46,"label":["平台、接线、验证负载 → 适用范围","Platform, Cabling, Test Workloads → Validation Scope"]}],
+    [{"s":0.1,"t":1.54,"label":["HGX → HGX 参考设计、NVL72 → NVL72 参考设计","HGX → HGX Reference · NVL72 → NVL72 Reference"]}]
+  ];
+
   function mount(host, options = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const compact = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const ns = 'http://www.w3.org/2000/svg';
@@ -123,8 +133,17 @@
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: period, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(time, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      time += Math.min(.08,Math.max(0,(now-last)/1000));
+      time += advancePlayback(Math.min(.08,Math.max(0,(now-last)/1000)));
       last = now;
       render(time % period);
       frame = requestAnimationFrame(tick);
@@ -176,7 +195,7 @@
       });
       make('text',{x:w/2,y:h-15,class:cls('note')}).textContent = note;
       period = Math.max(1.8,...routes.map(r=>r.end),...scene.states.map(s=>s[1]))+1.25;
-      time = 0;
+      (time = 0, beatClock.reset());
       render(reduced.matches ? period-.1 : 0);
       options.onLayout?.(w/h,mobile);
       play();
@@ -186,6 +205,19 @@
     reduced.addEventListener('change',build);
     document.addEventListener('ss-lang',build);
     const control = {
+      time() { return time % period; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        time = seconds % (period);
+        beatClock.reset();
+        last = performance.now();
+        render(time % period);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { step = Math.min(scenes.length-1,Math.max(0,i)); build(); },
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { if (paused) { paused = false; play(); } },

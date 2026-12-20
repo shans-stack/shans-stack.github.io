@@ -21,6 +21,60 @@ var ARIA="DataEngine：触发器、函数与流水线，事件驱动的函数在
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 var NS='http://www.w3.org/2000/svg';
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+let elapsed=0;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:5,list:[
+        {s:.3,t:1.34,label:lang()==='en'?"The trigger calls the first function":"触发器调用上游函数"},
+        {s:1.9,t:2.94,label:lang()==='en'?"The first function calls the next function":"上游函数调用下游函数"},
+      ]};
+    }
+    case 1: {
+      return {T:9,list:[
+        {s:.3,t:Math.max(2.4+dur(E.s2.pin(1))*.7,4.8+dur(E.s2.pin(2))*.7+dur(cat(E.s2.pe(2),E.s2.e2))*.8,7.3)+.08,label:lang()==='en'?"Matching events reach the topic while unmatched files are only stored":"符合过滤条件的事件进入 topic，不匹配的文件只落地"},
+      ]};
+    }
+    case 2: {
+      return {T:11,list:[
+        {s:0,t:Math.max(...S.v.ev.map(e=>e.t0+e.d))+.05,label:lang()==='en'?(S.v.md==='ordered' ? "Each partition finishes in order" : "Concurrent tasks finish in their own order"):(S.v.md==='ordered' ? "每个分区按序处理完成" : "并发任务按各自完成顺序结束")},
+      ]};
+    }
+    case 3: {
+      return {T:7.5,list:[
+        {s:.3,t:1.15,label:lang()==='en'?"The build mechanism receives the new image":"构建机制收到新镜像"},
+        {s:1.9,t:3.85,label:lang()==='en'?"The image is published and the function points to the new version":"镜像发布，函数资源指向新版本"},
+      ]};
+    }
+    case 4: {
+      return {T:6,list:[
+        {s:.3,t:2.45,label:lang()==='en'?(S.v.v==='cnode' ? "Functions settle on the selected CNodes" : "Functions settle in Kubernetes"):(S.v.v==='cnode' ? "函数部署到选定 CNode" : "函数部署到 Kubernetes")},
+      ]};
+    }
+    case 5: {
+      return {T:10,list:[
+        {s:.3,t:9.2,label:lang()==='en'?"Route events by label and call functions in batches":"按标签路由并成批调用函数"},
+      ]};
+    }
+    case 6: {
+      return {T:11,list:[
+        {s:0,t:5.05+dur(E.s7.toT(2,3))*.7,label:lang()==='en'?"The trace receives successful and failed function results":"追踪表收到成功与失败的函数结果"},
+        {s:6.35+dur(E.s7.toT(2,3))*.7,t:6.42+dur(E.s7.toT(2,3))*.7+dur(E.s7.toD)*.7,label:lang()==='en'?"The failed event reaches the dead-letter topic":"失败事件写入死信 topic"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 host.classList.add('ssa-'+ID);host.innerHTML='';
 const svg=document.createElementNS(NS,'svg');svg.setAttribute('class','ssa-scene');svg.setAttribute('role','img');host.appendChild(svg);
@@ -28,7 +82,7 @@ const tgl=document.createElement('button');tgl.className='tgl';tgl.type='button'
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mq=matchMedia('(max-width: 640px)');
 const qs=new URLSearchParams(location.search);
-let L=null,E,S,step=0,T0=0,raf=0,last=0,paused=!!opts.paused,dead=false,pausedAt=0;
+let L=null,E,S,step=0,raf=0,paused=!!opts.paused,dead=false;
 /* 文字：中文原样，英文取 EN；手机版放不下的用 ENM */
 function T(s){if(lang()!=='en')return s;if(L&&L.mobile&&ENM[s]!==undefined)return ENM[s];return EN[s]!==undefined?EN[s]:s}
 /* ---------- 通用小工具 ---------- */
@@ -294,15 +348,21 @@ function applyVis(){
   svg.querySelectorAll('[data-dim]').forEach(g=>g.classList.toggle('dim',g.dataset.dim.split(' ').includes(String(step+1))));
 }
 function newSim(){if(S)S.items.forEach(o=>o.el.remove());S={items:[],v:{}}}
-function loop(now){last=now;const t=Math.max(0,(now-T0)/1000);SCENE.modes[step].frame(t);raf=requestAnimationFrame(loop)}
-function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+
+function loop(now){
+  const dt=advancePlayback(now,elapsed);
+  if(dt>0){elapsed+=dt;const t=elapsed;SCENE.modes[step].frame(t)}
+  raf=requestAnimationFrame(loop);
+}
+function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);newSim();
   SCENE.reset&&SCENE.reset();
   applyVis();setToggleUI();
   const m=SCENE.modes[i];m.enter&&m.enter(tog());
-  if(reduce){m.frame((SCENE.still||[])[i]||1.5);return}
-  m.frame(0);T0=pausedAt=performance.now();go();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;elapsed=target??(reduce?((SCENE.still||[])[i]||1.5):0);
+  m.frame(elapsed);go();
 }
 function build(){
   L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);
@@ -311,18 +371,24 @@ function build(){
   E.pk=el('g',{class:'pkl'});
   svg.setAttribute('aria-label',T(ARIA));if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);
 }
-function rebuild(){build();enter(step)}
+function rebuild(){
+  const position=paused&&true?(elapsed):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();enter(0);
 const ctrl={
+  beats(){return activeBeats},
+  time(){return elapsed},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(SCENE.modes.length-1,i)))},
-  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf);pausedAt=performance.now()},
-  resume(){if(!paused)return;paused=false;T0+=performance.now()-pausedAt;go()},
+  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf)},
+  resume(){if(!paused)return;paused=false;go()},
   destroy(){dead=true;cancelAnimationFrame(raf);mq.removeEventListener('change',rebuild);document.removeEventListener('ss-lang',onLang);host.innerHTML='';host.classList.remove('ssa-'+ID)},
   ratio(){return L.W/L.H},
   step(){return step},
-  sim(){return {step,n:S.items.length,t:(performance.now()-T0)/1000,tog:tstate[step]}}
+  sim(){return {step,n:S.items.length,t:elapsed,tog:tstate[step]}}
 };
 host.__anim=ctrl;
 return ctrl;

@@ -63,7 +63,18 @@
     return el;
   }
 
+  const playbackCues = [
+    [{"s":0.42,"t":1.06,"label":["模型输入 → 预填充","Model Input → Prefill"]},{"s":1.06,"t":1.74,"label":["预填充 → 解码","Prefill → Decode"]}],
+    [{"s":0.42,"t":1.06,"label":["解码请求 → 显存池","Decode Request → GPU Memory Pool"]},{"s":1.06,"t":1.74,"label":["显存池 → 物理块 B","GPU Memory Pool → Physical Block B"]}],
+    [{"s":0,"t":0.4,"label":["定位逻辑块 A 的物理位置","Locate the Physical Slot for Logical Block A"]},{"s":1.4,"t":1.8,"label":["定位逻辑块 B 的物理位置","Locate the Physical Slot for Logical Block B"]}],
+    {"desktop":[{"s":0.42,"t":2.4806452,"label":["请求 A → 前缀块、请求 B → 前缀块、请求 B → 预填充","Request A → Prefix Block · Request B → Prefix Block · Request B → Prefill"]}],"mobile":[{"s":0.42,"t":2.4612903,"label":["请求 A → 前缀块、请求 B → 前缀块、请求 B → 预填充","Request A → Prefix Block · Request B → Prefix Block · Request B → Prefill"]}]},
+    {"desktop":[{"s":0.42,"t":2.4993548,"label":["待解码 → 本轮批次、长输入 → 本轮批次、长输入 → 等待队列","Pending Decode → Current Batch · Long Input → Current Batch · Long Input → Waiting Queue"]}],"mobile":[{"s":0.42,"t":3.2412903,"label":["待解码 → 本轮批次、长输入 → 本轮批次、长输入 → 等待队列","Pending Decode → Current Batch · Long Input → Current Batch · Long Input → Waiting Queue"]}]}
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     host.classList.add(id + '-anim');
     const svg = element(host, 'svg', { role: 'img' });
     const media = matchMedia('(max-width: 640px)');
@@ -194,7 +205,7 @@
         }
         if (step === 2) {
           railPaths.forEach((path, i) => {
-            path.parentNode.classList.toggle('selected', motion.matches || i === (seconds < 1.4 ? 0 : 1));
+            path.parentNode.classList.toggle('selected', (motion.matches && !manualFrame) || i === (seconds < 1.4 ? 0 : 1));
           });
         }
         const fade = Math.max(0, Math.min(1, (duration - seconds) / 0.43));
@@ -211,11 +222,20 @@
           });
         });
       };
-      paint(motion.matches ? Math.max(0, duration - 1) : elapsed);
+      paint((motion.matches && !manualFrame) ? Math.max(0, duration - 1) : elapsed);
+    }
+
+    function playbackSpec() {
+      const list = (playbackCues[step]?.desktop || playbackCues[step]?.mobile) ? playbackCues[step][media.matches ? "mobile" : "desktop"] : playbackCues[step];
+      return list?.length ? {T: duration, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
-      elapsed += Math.max(0, (now - last) / 1000);
+      elapsed += advancePlayback(Math.max(0, (now - last) / 1000));
       last = now;
       if (duration && elapsed >= duration) elapsed %= duration;
       paint(elapsed);
@@ -231,13 +251,27 @@
     }
 
     function rebuild() {
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       draw();
       if (opts.onLayout) opts.onLayout(ratio(), media.matches);
       play();
     }
 
     const control = {
+      time() { return elapsed % duration; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (duration);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(elapsed); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         step = Math.max(0, Math.min(scenes.length - 1, i));
         rebuild();

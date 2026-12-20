@@ -59,7 +59,18 @@
     }
   ];
 
+  const playbackCues = [
+    [{"s":0.15,"t":1.07,"label":["待放置 Pod → GPU 调度器","Pending Pod → GPU Scheduler"]},{"s":1.25,"t":2.17,"label":["GPU 调度器 → GPU 节点甲","GPU Scheduler → GPU Node A"]}],
+    [{"s":0.15,"t":1.07,"label":["待放置 Pod → 节点容量检查","Pending Pod → Capacity Fit"]},{"s":1.3,"t":2.22,"label":["节点容量检查 → 节点乙","Capacity Fit → Node B"]}],
+    [{"s":0.1,"t":1.24,"label":["租户甲请求、租户乙请求 → 准入检查","Tenant A, Tenant B → Admission"]},{"s":1.25,"t":2.42,"label":["准入检查 → 待放置、拒绝","Admission → Pending, Rejected"]}],
+    [{"s":0.1,"t":1.02,"label":["工作负载要求 → 候选筛选","Placement Needs → Node Filter"]},{"s":1.25,"t":2.17,"label":["候选筛选 → 节点丙","Node Filter → Node C"]}],
+    [{"s":0.1,"t":2.47,"label":["Pod 甲 → 选择节点、Pod 乙 → 保留请求、选择节点 → 节点已绑定、保留请求 → 待调度","Pod A → Select Node · Pod B → Keep Pending · Select Node → Node Bound · Keep Pending → Pending"]}],
+    [{"s":0.1,"t":1.37,"label":["项目甲、项目乙 → 节点池","Project A, Project B → Node Pool"]},{"s":1.45,"t":2.67,"label":["节点池 → 配额份额、空闲份额","Node Pool → Quota Shares, Unused Share"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const compact = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let current = 0, frame, last, elapsed, svg, movers, marks;
@@ -153,8 +164,17 @@
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 4.6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, Math.min((now - last) / 1000, .05));
+      elapsed += advancePlayback(Math.max(0, Math.min((now - last) / 1000, .05)));
       last = now;
       paint(elapsed % 4.6);
       frame = requestAnimationFrame(tick);
@@ -170,7 +190,7 @@
 
     function show(index) {
       current = Math.max(0, Math.min(scenes.length - 1, index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       movers = [];
       marks = new Set();
       const mobile = compact.matches, width = mobile ? 360 : 880, height = mobile ? 360 : 330;
@@ -196,6 +216,19 @@
     document.addEventListener('ss-lang', rebuild);
     onLayout?.(ratio(), compact.matches);
     const controller = {
+      time() { return elapsed % 4.6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (4.6);
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed % 4.6, false);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { if (paused) { paused = false; resumeFrames(); } },

@@ -34,6 +34,67 @@ function lang(){return window.SS_LANG==='en'?'en':'zh'}
 function T(s,m){return lang()!=='en'?s:m&&EN[s+'@m']!==undefined?EN[s+'@m']:EN[s]!==undefined?EN[s]:s}
 var uidN=0;
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:6.4,list:[
+        {s:.4,t:2.55,label:lang()==='en'?"Data and weights stop at their respective boundaries":"数据与权重停在各自边界"},
+        {s:2.8,t:4.95,label:lang()==='en'?"Data and weights return to their original locations":"数据与权重退回原处"},
+      ]};
+    }
+    case 1: {
+      return {T:7.4,list:[
+        {s:.6,t:2.45,label:lang()==='en'?"The administrator copies plaintext data from container memory":"管理员复制容器内存里的明文数据"},
+        {s:2.8,t:4.65,label:lang()==='en'?"The administrator also copies the model weights":"管理员也复制了模型权重"},
+      ]};
+    }
+    case 2: {
+      return {T:enc?8.4:7.4,list:[
+        {s:enc?.5:.6,t:enc?1.5:2.45,label:lang()==='en'?(enc ? "The probe reaches the protection boundary" : "The administrator copies plaintext data"):(enc ? "探针抵达隔离边界" : "管理员复制内存中的明文数据")},
+        {s:enc?1.51:2.8,t:enc?2.62:4.65,label:lang()==='en'?(enc ? "The probe returns without access to memory" : "The model weights are copied"):(enc ? "探针退回，读不到内存内容" : "模型权重被复制")},
+      ]};
+    }
+    case 3: {
+      return {T:10.6,list:[
+        {s:.5,t:3.12,label:lang()==='en'?"The attestation report arrives and passes verification":"证明报告送达并通过核验"},
+        {s:3.2,t:5.44,label:lang()==='en'?"The key arrives inside the confidential environment":"密钥抵达机密环境"},
+        {s:5.6,t:8.05,label:lang()==='en'?"Model weights are decrypted in protected memory":"权重在受保护内存中解密"},
+      ]};
+    }
+    case 4: {
+      return {T:tamper?8.4:10.6,list:[
+        {s:tamper?.3:.5,t:tamper?1.45:3.12,label:lang()==='en'?(tamper ? "The image or configuration is modified" : "The attestation report passes verification"):(tamper ? "镜像或配置已修改" : "证明报告通过核验")},
+        {s:tamper?2.1:3.2,t:tamper?4.75:5.44,label:lang()==='en'?(tamper ? "Verification fails and the key stays withheld" : "The key arrives inside the confidential environment"):(tamper ? "核验不符，密钥未释放" : "密钥抵达机密环境")},
+        ...(!tamper?[{s:5.6,t:8.05,label:lang()==='en'?"Model weights are decrypted in protected memory":"权重在受保护内存中解密"}]:[]),
+      ]};
+    }
+    case 5: {
+      return {T:8.4,list:[
+        {s:.42,t:1.74,label:lang()==='en'?"Retrieval receives the relevant data excerpt":"检索组件取得所需数据片段"},
+        {s:1.89,t:3.5,label:lang()==='en'?"The model receives the prompt with the excerpt":"模型收到包含片段的 prompt"},
+        {s:4.62,t:6.26,label:lang()==='en'?"The answer returns to the enterprise":"回答返回企业侧"},
+      ]};
+    }
+    case 6: {
+      return {T:11,list:[
+        {s:.55,t:2.23,label:lang()==='en'?"Retrieval receives the relevant data excerpt":"检索组件取得所需数据片段"},
+        {s:2.475,t:4.58,label:lang()==='en'?"The prompt enters the confidential environment":"prompt 进入机密环境"},
+        {s:6.05,t:8.16,label:lang()==='en'?"The answer returns to the enterprise":"回答返回企业侧"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 const NS='http://www.w3.org/2000/svg';
 const uid='ve'+(++uidN);
@@ -338,7 +399,9 @@ function render(){
   txt(E.cap1,S.cap);E.cap2.textContent=T(S.cap[2]||'',L.mobile);
   E.srv.setAttribute('class','blk'+(S.srv?' '+S.srv:''));
   E.badge.style.opacity=S.badge?fade:0;
-  if(S.badge){E.badgeC.setAttribute('class','badge '+S.badge);E.badgeT.textContent=S.badge==='ok'?'✓':'✕';E.badgeT.setAttribute('class',S.badge==='ok'?'sage-t':'rose-t')}
+  E.badgeC.setAttribute('class','badge'+(S.badge?' '+S.badge:''));
+  E.badgeT.textContent=S.badge?(S.badge==='ok'?'✓':'✕'):'';
+  E.badgeT.setAttribute('class',S.badge?(S.badge==='ok'?'sage-t':'rose-t'):'');
   E.wallX.style.opacity=S.wall;
   ['D','W','T','K','S','Plo','Phi'].forEach(k=>E.w[k].setAttribute('class','ln '+(S.wire[k]||'')));
   E.w.D.classList.toggle('vdim',!!v&&v!=='ent');
@@ -371,21 +434,35 @@ btn.addEventListener('click',()=>{
   else if(step===6){viewManual=true;view=(view+1)%3;setBtn()}
 });
 
-let raf=0,last=0,paused=!!opts.paused,dead=false;
+let raf=0,paused=!!opts.paused,dead=false;
 function tick(dt){S.t+=dt;S.conCls='';S.memEnc=false;S.conSt=['',''];S.adm=['',''];S.ven=['',''];S.ent=['',''];S.cap=['',''];S.srv='';S.badge=null;S.wall=0;S.wire={};S.view=null;
   hideAll();const M=E.M;put(M.datO,L.pt.datBlk);M.datO.a=1;put(M.wtsO,L.pt.wtsBlk);M.wtsO.a=1;S.fade=1;MODES[step].pre(dt)}
-function loop(now){const dt=Math.max(0,Math.min(0.05,(now-last)/1000||0));last=now;tick(dt);render();raf=requestAnimationFrame(loop)}
-function run(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function restart(){cancelAnimationFrame(raf);newSim();applyVis();
-  if(reduce){const lim=[2.2,4.8,2.0,9.0,4.6,4.0,4.0][step];for(let t=0;t<lim;t+=1/60)tick(1/60);render();return}
-  tick(0);render();run()}
+function loop(now){
+  const dt=advancePlayback(now,S.t);
+  if(dt>0){tick(dt);render();}
+  raf=requestAnimationFrame(loop);
+}
+function run(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function restart(target,beat=-1){cancelAnimationFrame(raf);newSim();applyVis();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;
+  const limit=target??(reduce?([2.2,4.8,2.0,9.0,4.6,4.0,4.0][step]):0);
+  tick(0);
+  for(let t=0;t<limit;){const dt=Math.min(1/60,limit-t);tick(dt);t+=dt}
+  render();run()}
 function enter(i){step=i;viewManual=false;view=0;restart()}
 function label(){svg.setAttribute('aria-label',T('企业、运营者的服务器、模型厂商三方：机密环境如何先验证、后给钥匙'))}
-function rebuild(){L=layout(mq.matches);build();label();if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);enter(step)}
+function rebuild(){
+  const position=paused&&true?(S.t):undefined,beat=settledIndex(position);
+  L=layout(mq.matches);build();label();if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);restart(position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 L=layout(mq.matches);build();label();newSim();if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);
 const ctrl={
+  beats(){return activeBeats},
+  time(){return S.t},
+  seek(t){if(Number.isFinite(t)&&t>=0)restart(t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(6,i)))},
   pause(){paused=true;cancelAnimationFrame(raf)},
   resume(){if(!paused)return;paused=false;run()},

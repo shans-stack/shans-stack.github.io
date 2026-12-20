@@ -25,6 +25,54 @@ var ARIA="存储架构示例：共享介质、无共享、并行文件系统、D
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 var NS='http://www.w3.org/2000/svg';
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+let elapsed=0;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      const starts=[0,1.6,3.2,4.8];
+      const stops=[.12,1.72,3.32,4.92];
+      return {T:8,list:starts.map((s,i)=>({s,t:stops[i],label:lang()==='en'?["Controllers connect to shared drives", "Each node owns its local drives", "Metadata and data services have separate roles", "CNodes access shared SSDs"][i]:["双控制器连接共享盘", "每个节点管理本地盘", "元数据与数据服务分开", "CNode 访问共享 SSD"][i]}))};
+    }
+    case 1: {
+      return {T:9.6,list:[
+        {s:0,t:1.25,label:lang()==='en'?"The active controller reaches the shared drives":"主控制器访问共享盘"},
+        {s:4.4,t:5.61,label:lang()==='en'?"The active controller goes offline and the standby takes over":"主控制器下线，备用控制器接管"},
+      ]};
+    }
+    case 2: {
+      const starts=[0,3.2,6.4];
+      const stops=Array.from({length:3},(_,i)=>i*3.2+dur(E.sn.front(i))+(i===2?0:Math.min(dur(i===0?E.sn.ewP:E.sn.ewP.slice(2)),1.1))+dur(E.sn.down(2,1))+.04);
+      return {T:9.6,list:starts.map((s,i)=>({s,t:stops[i],label:lang()==='en'?["The request is forwarded to the data owner", "Another entry node forwards to the same data owner", "The request reaches the data owner directly"][i]:["请求转发到数据所在节点", "另一入口也转发到数据所在节点", "请求直接抵达数据所在节点"][i]}))};
+    }
+    case 3: {
+      return {T:6,list:[
+        {s:.3,t:.64+2*Math.min(dur(E.pf.mP),1),label:lang()==='en'?"The client receives the file layout":"客户端收到文件布局"},
+        {s:.8+2*Math.min(dur(E.pf.mP),1),t:2.15+2*Math.min(dur(E.pf.mP),1),label:lang()==='en'?"The layout guides parallel access to the data servers":"按布局并行访问数据服务器"},
+      ]};
+    }
+    case 4: {
+      return {T:2.4,list:[
+        {s:0,t:2.05,label:lang()==='en'?"The CNode accesses a shared drive directly":"CNode 直接访问共享盘"},
+      ]};
+    }
+    case 5: {
+      const starts=Array.from({length:6},(_,i)=>i*1.7);
+      const stops=Array.from({length:6},(_,i)=>i*1.7+.12);
+      return {T:10.2,list:starts.map((s,i)=>({s,t:stops[i],label:lang()==='en'?"Reveal which components can directly access the selected drive":"显示能直接访问当前盘的组件"}))};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 host.classList.add('ssa-v-paradigm');host.innerHTML='';
 const svg=document.createElementNS(NS,'svg');svg.setAttribute('class','ssa-scene');svg.setAttribute('role','img');host.appendChild(svg);
@@ -50,7 +98,7 @@ function plen(pts){let s=0;for(let i=1;i<pts.length;i++)s+=Math.hypot(pts[i].x-p
 function at(pts,u){u=clamp(u,0,1);let d=u*plen(pts);for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],l=Math.hypot(b.x-a.x,b.y-a.y);if(d<=l||i===pts.length-1){const k=l?Math.min(1,d/l):0;return {x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k}}d-=l}return pts[pts.length-1]}
 function rev(pts){return pts.slice().reverse()}
 function cat(...ps){const o=[];ps.forEach(p=>p.forEach(q=>{const l=o[o.length-1];if(!l||l.x!==q.x||l.y!==q.y)o.push(q)}));return o}
-let L=null,E,S,step=0,T0=0,raf=0,last=0,paused=!!opts.paused,dead=false,pausedAt=0;
+let L=null,E,S,step=0,raf=0,paused=!!opts.paused,dead=false;
 /* 数据块与小圆点 */
 function pk(cls){const r=el('rect',{x:-L.pw/2,y:-L.ph/2,width:L.pw,height:L.ph,rx:4,class:'pkt '+(cls||'')},E.pk);const o={el:r,kind:'pkt'};S.items.push(o);put(o,-99,-99,0);return o}
 function dot(cls){const r=el('circle',{r:L.dr,cx:0,cy:0,class:'dot '+(cls||'')},E.pk);const o={el:r,kind:'dot'};S.items.push(o);put(o,-99,-99,0);return o}
@@ -195,8 +243,9 @@ SCENE.modes[2]={enter(){cap('请求转给保存目标数据的节点','rose-t');
  frame(t){const per=3.2,k=Math.floor(t/per),u=t-k*per,i=[0,1,2][k%3];
   const a=E.sn.front(i),da=dur(a);const fw=i!==2?(i===0?E.sn.ewP:E.sn.ewP.slice(2)):null,df=fw?Math.min(dur(fw),1.1):0,t1=da+df,dd=E.sn.down(2,1);
   run(S.v.a,a,u,0,da,0);if(fw)run(S.v.b,fw,u,da,df,0);else put(S.v.b,-99,-99,0);
-  E.sn.ew.forEach((l,j)=>l.classList.toggle('hot',!!fw&&u>da&&u<t1&&(i===0||j===1)));
+  E.sn.ew.forEach((l,j)=>l.classList.toggle('hot',!!fw&&u>da&&(i===0||j===1)));
   const p=run(S.v.c,dd,u,t1,dur(dd));E.sn.dk[2][1].classList.toggle('w',p>1);
+  E.sn.nb.forEach((b,j)=>b.classList.toggle('on',j===i));
  }};
 /* 第 4 步：并行文件系统：先拿布局，再三路同时读写 */
 SCENE.modes[3]={enter(){cap('按文件布局并行访问数据服务器','slate-t');S.v.d=dot('ochre');S.v.o=[pk(),pk(),pk()]},
@@ -224,33 +273,49 @@ function applyVis(){
   if(TG&&L.tgl){tgl.style.left=(L.tgl.x/L.W*100)+'%';tgl.style.top=(L.tgl.y/L.H*100)+'%'}
 }
 function newSim(){if(S)S.items.forEach(o=>o.el.remove());S={items:[],v:{}}}
-function loop(now){const dt=Math.min(0.05,Math.max(0,(now-last)/1000||0));last=now;const t=Math.max(0,(now-T0)/1000);SCENE.modes[step].frame(t,dt);raf=requestAnimationFrame(loop)}
-function run_(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+
+function loop(now){
+  const dt=advancePlayback(now,elapsed);
+  if(dt>0){elapsed+=dt;const t=elapsed;SCENE.modes[step].frame(t,dt)}
+  raf=requestAnimationFrame(loop);
+}
+function run_(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);newSim();
   SCENE.reset&&SCENE.reset();
   applyVis();
   const m=SCENE.modes[i];m.enter&&m.enter();
-  if(reduce){const tt=(SCENE.still||[])[i]||1.5;if(m.sim){for(let t=0;t<tt;t+=1/60)m.frame(t,1/60)}else m.frame(tt,0);return}
-  m.frame(0,0);T0=pausedAt=performance.now();run_();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;elapsed=target??(reduce?((SCENE.still||[])[i]||1.5):0);
+  if(m.sim){
+    m.frame(0,0);
+    for(let t=0;t<elapsed;){const dt=Math.min(1/60,elapsed-t);t+=dt;m.frame(t,dt)}
+  }else m.frame(elapsed,0);
+  run_();
 }
 function setToggle(v){const TG=SCENE.toggle;TG.state=v;tgl.textContent='⇄ '+T(TG.label(v));tgl.setAttribute('aria-label',T(TG.aria)+T(TG.name(v)))}
 if(SCENE.toggle){const TG=SCENE.toggle,v=qs.get(TG.param);TG.state=(TG.values||[]).indexOf(v)>-1?v:TG.def;
   tgl.addEventListener('click',()=>{setToggle(TG.next(TG.state));if(step===TG.step)enter(step)})}
 function build(){L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);SCENE.build();E.pk=el('g',{});
   if(SCENE.toggle)setToggle(SCENE.toggle.state);svg.setAttribute('aria-label',T(ARIA));if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile)}
-function rebuild(){build();enter(step)}
+function rebuild(){
+  const position=paused&&true?(elapsed):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();enter(0);
 const ctrl={
+  beats(){return activeBeats},
+  time(){return elapsed},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(SCENE.modes.length-1,i)))},
-  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf);pausedAt=performance.now()},
-  resume(){if(!paused)return;paused=false;T0+=performance.now()-pausedAt;run_()},
+  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf)},
+  resume(){if(!paused)return;paused=false;run_()},
   destroy(){dead=true;cancelAnimationFrame(raf);mq.removeEventListener('change',rebuild);document.removeEventListener('ss-lang',onLang);host.innerHTML='';host.classList.remove('ssa-v-paradigm')},
   ratio(){return L.W/L.H},
   step(){return step},
-  sim(){return {step,v:S.v,n:S.items.length,t:(performance.now()-T0)/1000}}
+  sim(){return {step,v:S.v,n:S.items.length,t:elapsed}}
 };
 host.__anim=ctrl;
 return ctrl;

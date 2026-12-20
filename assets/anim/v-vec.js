@@ -20,6 +20,56 @@ var ARIA="向量检索：向量列、SQL 搜索与行级过滤";
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 var NS='http://www.w3.org/2000/svg';
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+let elapsed=0;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:10,list:[
+        {s:.2,t:5.86,label:lang()==='en'?"The embedding model places vectors and reveals the closest matches":"嵌入模型生成向量并标出最近的匹配"},
+      ]};
+    }
+    case 1: {
+      return {T:8.5,list:[
+        {s:.3,t:2.78,label:lang()==='en'?"The vector database returns matching item IDs":"向量库返回匹配项标识"},
+        {s:2.9,t:5.38,label:lang()==='en'?"The application uses the IDs to retrieve the original content":"应用凭标识取回原始内容"},
+        {s:5.8,t:7.05,label:lang()==='en'?"A source update is synchronized to the vector index":"源内容更新后同步向量索引"},
+      ]};
+    }
+    case 2: {
+      return {T:9,list:[
+        {s:.3,t:Math.max(...Array.from({length:4},(_,k)=>.35+k*1.3+dur(E.s3.ins(k))*.8)),label:lang()==='en'?"Vectors and metadata are stored in the same rows":"向量和元数据写进同一行"},
+      ]};
+    }
+    case 3: {
+      return {T:10,list:[
+        {s:.6,t:3.49,label:lang()==='en'?"Filter ineligible rows and rank the rest by distance":"过滤不合条件的行，再按距离排名"},
+        {s:3.9,t:5.36,label:lang()==='en'?"Return the highest-ranked matches":"返回排名最靠前的匹配"},
+      ]};
+    }
+    case 4: {
+      return {T:9,list:[
+        {s:.2,t:3.5,label:lang()==='en'?"The engineering identity receives only permitted rows":"研发身份只收到自己有权限的行"},
+        {s:4.7,t:8,label:lang()==='en'?"The HR identity receives a different set of permitted rows":"人事身份收到另一组授权行"},
+      ]};
+    }
+    case 5: {
+      return {T:7,list:[
+        {s:.4,t:2.7,label:lang()==='en'?"The full scan and indexed search both reveal matches":"全表扫描和索引搜索都找出匹配"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 host.classList.add('ssa-'+ID);host.innerHTML='';
 const svg=document.createElementNS(NS,'svg');svg.setAttribute('class','ssa-scene');svg.setAttribute('role','img');host.appendChild(svg);
@@ -27,7 +77,7 @@ const tgl=document.createElement('button');tgl.className='tgl';tgl.type='button'
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mq=matchMedia('(max-width: 640px)');
 const qs=new URLSearchParams(location.search);
-let L=null,E,S,step=0,T0=0,raf=0,last=0,paused=!!opts.paused,dead=false,pausedAt=0;
+let L=null,E,S,step=0,raf=0,paused=!!opts.paused,dead=false;
 /* 文字：中文原样，英文取 EN；手机版放不下的用 ENM */
 function T(s){if(lang()!=='en')return s;if(L&&L.mobile&&ENM[s]!==undefined)return ENM[s];return EN[s]!==undefined?EN[s]:s}
 /* ---------- 通用小工具 ---------- */
@@ -282,15 +332,21 @@ function applyVis(){
   svg.querySelectorAll('[data-dim]').forEach(g=>g.classList.toggle('dim',g.dataset.dim.split(' ').includes(String(step+1))));
 }
 function newSim(){if(S)S.items.forEach(o=>o.el.remove());S={items:[],v:{}}}
-function loop(now){last=now;const t=Math.max(0,(now-T0)/1000);SCENE.modes[step].frame(t);raf=requestAnimationFrame(loop)}
-function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+
+function loop(now){
+  const dt=advancePlayback(now,elapsed);
+  if(dt>0){elapsed+=dt;const t=elapsed;SCENE.modes[step].frame(t)}
+  raf=requestAnimationFrame(loop);
+}
+function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);newSim();
   SCENE.reset&&SCENE.reset();
   applyVis();setToggleUI();
   const m=SCENE.modes[i];m.enter&&m.enter(tog());
-  if(reduce){m.frame((SCENE.still||[])[i]||1.5);return}
-  m.frame(0);T0=pausedAt=performance.now();go();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;elapsed=target??(reduce?((SCENE.still||[])[i]||1.5):0);
+  m.frame(elapsed);go();
 }
 function build(){
   L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);
@@ -299,18 +355,24 @@ function build(){
   E.pk=el('g',{class:'pkl'});
   svg.setAttribute('aria-label',T(ARIA));if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);
 }
-function rebuild(){build();enter(step)}
+function rebuild(){
+  const position=paused&&true?(elapsed):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();enter(0);
 const ctrl={
+  beats(){return activeBeats},
+  time(){return elapsed},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(SCENE.modes.length-1,i)))},
-  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf);pausedAt=performance.now()},
-  resume(){if(!paused)return;paused=false;T0+=performance.now()-pausedAt;go()},
+  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf)},
+  resume(){if(!paused)return;paused=false;go()},
   destroy(){dead=true;cancelAnimationFrame(raf);mq.removeEventListener('change',rebuild);document.removeEventListener('ss-lang',onLang);host.innerHTML='';host.classList.remove('ssa-'+ID)},
   ratio(){return L.W/L.H},
   step(){return step},
-  sim(){return {step,n:S.items.length,t:(performance.now()-T0)/1000,tog:tstate[step]}}
+  sim(){return {step,n:S.items.length,t:elapsed,tog:tstate[step]}}
 };
 host.__anim=ctrl;
 return ctrl;

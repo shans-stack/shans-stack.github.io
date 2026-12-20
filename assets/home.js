@@ -2,17 +2,34 @@
 (function(){
 var SS=window.SS,L=SS.L,$=function(id){return document.getElementById(id)};
 var HOME='home',map=SS.mapById[HOME];
-function lead(){
-  var n=SS.stationsOf(HOME).length,x=SS.stationsOf(HOME).filter(function(id){return SS.linesIn(id,HOME).length>1}).length;
-  var el=$('lead');if(!el)return;
-  el.textContent=L('六条线、'+SS.zhNum(n)+'个站，每站五到七步讲完。',
-    'Six lines, '+n+' stops, each told in 5 to 7 steps.');
+var search=$('station-query'),matches=$('station-matches');
+function findStations(){
+  var query=search.value.trim().toLowerCase();
+  matches.replaceChildren();
+  matches.hidden=!query;
+  if(!query)return;
+  var hits=SS.searchEntries(query);
+  if(!hits.length){matches.textContent=L('没有匹配的站点或术语','No matching stations or terms');return}
+  hits.slice(0,8).forEach(function(hit){
+    var a=document.createElement('a'),detail=document.createElement('small');
+    a.href=SS.url(hit.page)+hit.hash;a.textContent=hit.title;
+    detail.textContent=hit.note;
+    a.append(detail);matches.append(a);
+  });
 }
+search.addEventListener('input',findStations);
+search.addEventListener('focus',findStations);
+$('station-find').addEventListener('focusout',function(e){if(!this.contains(e.relatedTarget))matches.hidden=true});
+$('station-find').addEventListener('submit',function(e){e.preventDefault();var hit=matches.querySelector('a');if(hit&&!matches.hidden)hit.click()});
+$('station-find').addEventListener('keydown',function(e){
+  if(e.key==='Escape'){search.focus();matches.hidden=true}
+  if(e.key==='ArrowDown'&&!matches.hidden){var next=e.target===search?matches.firstElementChild:e.target.nextElementSibling;if(next){e.preventDefault();next.focus()}}
+  if(e.key==='ArrowUp'&&e.target!==search){e.preventDefault();(e.target.previousElementSibling||search).focus()}
+});
 function topics(){
   $('topicmaps').innerHTML=SS.maps.filter(function(m){return m.kind==='topic'}).map(function(m){
     var live=m.st==='live',n=live?SS.stationsOf(m.id).length:0;
-    var syms=m.lines.map(function(l){return SS.sym(l)}).join('');
-    var inner='<div class="tm-s">'+(syms||'<i class="tm-e"></i>')+SS.brandMark(m.brand,'tm-lg')+'</div><h3>'+SS.esc(SS.L(m.zh,m.en))+(live?'':' <span class="tag">'+L('整理中','In preparation')+'</span>')+'</h3><p>'+SS.esc(SS.T(m.d))+'</p>'+
+    var inner='<div class="tm-s">'+SS.brandMark(m.brand,'tm-lg')+'</div><h3>'+SS.esc(SS.L(m.zh,m.en))+(live?'':' <span class="tag">'+L('整理中','In preparation')+'</span>')+'</h3><p>'+SS.esc(SS.T(m.d))+'</p>'+
       (live?'<p class="meta">'+L(m.lines.length+' 条线，'+n+' 个站',m.lines.length+' lines, '+n+' stops')+'</p>':'');
     return live?'<a class="tm" href="'+SS.url(m.href)+'">'+inner+'</a>':'<div class="tm off" aria-disabled="true">'+inner+'</div>';
   }).join('');
@@ -42,5 +59,5 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
 document.addEventListener('mouseover',function(e){var c=e.target.closest&&e.target.closest('[data-talkcard]');if(c&&SS.mapPreview)SS.mapPreview(c.getAttribute('data-talkcard'))});
 document.addEventListener('mouseout',function(e){var c=e.target.closest&&e.target.closest('[data-talkcard]');if(c&&!c.contains(e.relatedTarget)&&SS.mapPreview)SS.mapPreview(null)});
 document.addEventListener('ss-map',sync);
-document.addEventListener('ss-lang',function(){lead();topics();talks();cols();news();sync()});
+document.addEventListener('ss-lang',function(){if(search.value)findStations();topics();talks();cols();news();sync()});
 })();

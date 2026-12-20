@@ -151,6 +151,32 @@
       opts.onLayout?.(ratio, mobile);
     }
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 7;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) {
       tracks.forEach(({times, reverse, path, length, packets}) => {
         times.forEach((start, i) => {
@@ -159,7 +185,7 @@
           const p = clamp(progress);
           const point = path.getPointAtLength(length * (reverse ? 1 - p : p));
           packet.setAttribute('transform', `translate(${point.x} ${point.y})`);
-          packet.setAttribute('opacity', Math.min(clamp(progress * 9), clamp((1.14 - progress) * 8)));
+          packet.setAttribute('opacity', arrival(time, start + duration) ? 0.9 : Math.min(clamp(progress * 9), clamp((1.14 - progress) * 8)));
         });
       });
       cards.forEach(({group, status, detail, result, tone, readyAt}) => {
@@ -174,7 +200,7 @@
     }
 
     function tick(now) {
-      elapsed += Math.max(0, now - previous) / 1000;
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, Math.max(0, now - previous) / 1000), settled);
       previous = now;
       paint(elapsed % cycle);
       frame = requestAnimationFrame(tick);
@@ -198,6 +224,8 @@
       show(i) {
         step = Math.max(0, Math.min(scenes.length - 1, i));
         elapsed = 0;
+        frameClock.reset();
+        settled = beats();
         redraw();
       },
       pause() { paused = true; cancelAnimationFrame(frame); },
@@ -209,6 +237,10 @@
         delete host.__anim;
       },
       ratio: () => ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => step
     };
     events.forEach(([target, event]) => target.addEventListener(event, redraw));
@@ -216,6 +248,31 @@
     host.__anim = controls;
     return controls;
   }
+
+  const beatScenes = [
+    [
+      [0.34,1.332, "将测试输入发给交互会话", "Send test inputs to the interactive session"],
+      [1.64,2.632, "工作空间完成流程验证", "The workspace completes workflow validation"]
+    ],
+    [
+      [0.34,1.332, "训练配置提交给调度器", "Training configuration goes to the scheduler"],
+      [1.54,2.532, "GPU 工作进程接收训练任务", "GPU workers receive the training job"]
+    ],
+    [
+      [0.4,1.372, "训练任务交给调度层", "The training job reaches the scheduler"],
+      [1.54,2.532, "工作进程分派到 GPU", "Workers are placed on GPUs"],
+      [3.54,4.532, "工作进程交换训练数据", "Workers exchange training data"],
+      [4.7,5.672, "同步结果返回给工作进程", "Synchronization results return to workers"]
+    ],
+    [
+      [0.4,1.372, "把检查点写入持久存储", "Write a checkpoint to persistent storage"],
+      [2.1,3.072, "重启任务读取检查点续跑", "The restarted job restores the checkpoint and resumes"]
+    ],
+    [
+      [0.44,1.432, "评估流程检查训练结果", "Evaluation checks the training output"],
+      [1.84,2.832, "已评估模型进入登记目录", "The evaluated model enters the registry"]
+    ]
+  ];
 
   window.SSAnim = window.SSAnim || {};
   window.SSAnim[id] = {steps: 5, mount};

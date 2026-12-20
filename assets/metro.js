@@ -330,7 +330,7 @@ function layout(mapId,o){
       var on=els.filter(function(e){return e.ls.indexOf(li)>-1}).sort(function(a,b){return a.pos-b.pos});
       var x=F.x;on.forEach(function(e,i){x+=i?((on[i-1].w1+e.w1)/2+LGAP):Math.max(70,e.w1/2+30);e.x=x})});
     function solve(items,fx,req){
-      var n=items.length,freeIt=items.filter(function(it,i){return fx[i]===null});
+      var n=items.length;
       function bounds(){
         var lo=[],hi=[];
         for(var i=0;i<n;i++){lo[i]=fx[i]!==null?fx[i]:-1e9;for(var j=0;j<i;j++)lo[i]=Math.max(lo[i],lo[j]+req(items[j],items[i],j===i-1))}
@@ -345,7 +345,8 @@ function layout(mapId,o){
           if(!best||bb.slack<=bd.slack+.5)break;apply(best);bd=bb}
       }
       /* 放不下：先把站名挪到线上方，再折行；放下后回头看，能不折的不折，能放回线下方的放回 */
-      var canFlip=freeIt.filter(function(e){return !e.fixUp});
+      /* An endpoint can have a fixed x while its label can still switch sides. */
+      var canFlip=items.filter(function(e){return !isA(e)&&!e.fixUp});
       greedy(canFlip,function(e){if(e.labUp)return false;e.labUp=true;e.flip=true;return true},function(e){e.labUp=false;e.flip=false});
       var canFold=items.filter(function(it){return !it.pseudo&&it.lab.two&&it.w2<it.w1});
       greedy(canFold,function(e){if(e.two)return false;e.two=true;return true},function(e){e.two=false});

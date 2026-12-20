@@ -11,7 +11,18 @@
     ['事件转换成行，表提交后可查询', 'Events become rows that queries can read after a table commit']
   ];
 
+  const playbackCues = [
+    [{"s":0.25,"t":1.07,"label":["设备 A 的事件到达采集端","Device A Event Reaches the Collector"]},{"s":1.1,"t":1.92,"label":["设备 B 的事件到达采集端","Device B Event Reaches the Collector"]},{"s":1.95,"t":3.64,"label":["采集端继续合并设备读数","Collector Continues Merging Device Readings"]}],
+    [{"s":0.49,"t":3.53,"label":["设备读数写入分区并取得偏移量","Append Device Readings to Partitions with Offsets"]}],
+    [{"s":0.75,"t":2.89,"label":["告警组和写表组各自推进读取位置","Alert and Table Groups Advance Their Own Read Positions"]}],
+    [{"s":0.53,"t":2.21,"label":["停读期间日志继续接收，积压升高","Log Continues Receiving and Lag Rises While Reads Pause"]},{"s":2.31,"t":3.99,"label":["生产者持续追加，积压加深","Producer Continues Appending and Lag Grows"]}],
+    [{"s":1.2,"t":2.84,"label":["从保存位置重放，目标表保留原记录","Replay from the Saved Position and Retain the Existing Row"]}],
+    [{"s":0.43,"t":1.72,"label":["事件转换为表行","Transform Events into Table Rows"]},{"s":2.4,"t":3.29,"label":["提交湖仓表，结果可查","Commit Rows to the Lakehouse Table"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(NS, 'svg');
@@ -262,8 +273,17 @@
     function paint(t) {
       moving.forEach(update => update(t));
     }
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: duration, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      elapsed += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
       last = now;
       const phase = elapsed % duration;
       actors.style.opacity = Math.min(1, phase / 0.2, (duration - phase) / 0.4);
@@ -280,7 +300,7 @@
       const mobile = narrow.matches;
       const [width, height] = mobile ? phone : desktop;
       ratio = width / height;
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       moving = [];
       svg.replaceChildren();
       svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
@@ -296,6 +316,19 @@
       run();
     }
     const control = {
+      time() { return elapsed % duration; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (duration);
+        beatClock.reset();
+        last = performance.now();
+        actors.style.opacity=1; paint(elapsed % duration);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { current = Math.max(0, Math.min(steps.length - 1, i)); rebuild(); },
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { if (paused) { paused = false; run(); } },

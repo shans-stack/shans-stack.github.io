@@ -62,7 +62,17 @@
     return [[sx, sy], [mid, sy], [mid, ty], [tx, ty]];
   }
 
+  const playbackCues = [
+    [{"s":0.35,"t":1.39,"label":["S3 客户端 → S3DS、文件应用 → EXAScaler","S3 Client → S3DS · File App → EXAScaler"]},{"s":1.45,"t":2.49,"label":["S3DS → EXAScaler","S3DS → EXAScaler"]}],
+    [{"s":0.35,"t":1.39,"label":["S3 客户端 → S3DS","S3 Client → S3DS"]},{"s":1.45,"t":2.49,"label":["S3DS → EXAScaler","S3DS → EXAScaler"]}],
+    [{"s":0.35,"t":1.39,"label":["EXAScaler → 文件接口","EXAScaler → File Interface"]},{"s":1.45,"t":2.49,"label":["文件接口 → 文件应用","File Interface → File App"]}],
+    [{"s":0.35,"t":1.39,"label":["S3 客户端 → S3DS","S3 Client → S3DS"]},{"s":1.45,"t":2.45,"label":["EXAScaler → S3DS","EXAScaler → S3DS"]},{"s":2.45,"t":3.49,"label":["S3DS → S3 客户端","S3DS → S3 Client"]}],
+    [{"s":0.35,"t":1.39,"label":["对象采集端 → S3DS","Object Producer → S3DS"]},{"s":1.45,"t":2.45,"label":["S3DS → EXAScaler","S3DS → EXAScaler"]},{"s":2.45,"t":3.49,"label":["EXAScaler → 文件应用","EXAScaler → File App"]}]
+  ];
+
   function mount(host, options = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia("(max-width: 640px)");
     const quiet = matchMedia("(prefers-reduced-motion: reduce)");
     const svg = document.createElementNS(ns, "svg");
@@ -80,10 +90,19 @@
       raf = requestAnimationFrame(tick);
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 5.6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
       const delta = Math.max(0, (now - last) / 1000);
       last = now;
-      elapsed = (elapsed + delta) % 5.6;
+      elapsed = (elapsed + advancePlayback(delta)) % 5.6;
       drawFrame(elapsed);
       raf = requestAnimationFrame(tick);
     }
@@ -172,9 +191,22 @@
     }
 
     const control = {
+      time() { return elapsed % 5.6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.6);
+        beatClock.reset();
+        last = performance.now();
+        drawFrame(elapsed);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(index) {
         step = Math.max(0, Math.min(scenes.length - 1, index));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         render();
         run();
       },

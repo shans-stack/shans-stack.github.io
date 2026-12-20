@@ -17,6 +17,27 @@
     const svg = svgElement(host, 'svg', { class: id + '-scene', role: 'img' });
     let step = 0, raf = 0, elapsed = 0, last = 0, width, height, motion;
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 4.9;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      svg.querySelectorAll('.' + id + '-ready').forEach(el => el.classList.remove(id + '-ready'));
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const { path, token, length, target, start, duration } of motion) {
         const progress = (time - start) / duration;
@@ -30,7 +51,7 @@
     function tick(now) {
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
       last = now;
-      elapsed += dt;
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, dt), settled);
       const cycle = 4.9;
       if (elapsed >= cycle) {
         elapsed %= cycle;
@@ -123,6 +144,8 @@
       label(svg, width / 2, height - 19, '示意，不代表实测数字|Schematic, not measured', 'detail');
       if (onLayout) onLayout(width / height, mobile);
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(reduced.matches ? 4.5 : 0);
       run();
     }
@@ -145,6 +168,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return step; }
     };
     host.__anim = control;
@@ -228,6 +255,30 @@
         connect('next', 'host', { style: 'miss', start: 1.25 });
       }
     }
+  ];
+
+  const beatScenes = [
+    [
+      [0.34,1.592, "列式输入进入 GPU 运算", "Columnar input enters GPU processing"]
+    ],
+    [
+      [0.3,1.06, "输入表按键分组", "The input table is grouped by key"],
+      [1.08,2.032, "分组聚合写成结果表", "Grouped aggregates become a result table"]
+    ],
+    [
+      [0.3,1.06, "pandas 调用进入代理", "The pandas call reaches the proxy"],
+      [1.08,2.01, "支持的操作沿 GPU 路径执行", "Supported work takes the GPU path"],
+      [2.02,2.912, "其他操作回退到 CPU", "Other work falls back to the CPU"]
+    ],
+    [
+      [0.34,1.11, "Spark 计划列出操作", "The Spark plan lists the operations"],
+      [1.12,1.91, "支持的操作换成 GPU 实现", "Supported operations use GPU implementations"],
+      [1.92,2.832, "其余操作保留原执行路径", "Other operations keep their original path"]
+    ],
+    [
+      [0.34,1.22, "主机数据进入 GPU", "Host data enters the GPU"],
+      [1.24,2.132, "GPU 输出返回调用方", "GPU output returns to the caller"]
+    ]
   ];
 
   window.SSAnim = window.SSAnim || {};

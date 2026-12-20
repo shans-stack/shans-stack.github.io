@@ -230,11 +230,38 @@
         const glyph = el('g', {class: name + '-marks'}, card);
         marks(kind, x, y + 24, glyph);
         const at = commit ?? arrivals[i];
-        return {card, sub, glyph, kind, state, before, detail, at};
+        return {card, sub, glyph, state, before, detail, at};
       });
       text(small.matches ? 180 : 450, small.matches ? 400 : 313,
         T('示意，不代表实测数字'), 'note');
       duration = Math.max(...arrivals, commit ?? 0) + 1600;
+      settled = beats();
+    }
+
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => duration / 1000;
+    const playhead = () => (elapsed / 1000) % period();
+
+    function beats() {
+      const phase = beatScenes[index];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t * 1000;
+      frameClock.reset();
+      paint(elapsed);
     }
 
     function paint(time) {
@@ -246,26 +273,20 @@
           const progress = (time - move.start) / 620;
           const position = path.getPointAtLength(length * clamp(progress));
           move.item.setAttribute('transform', `translate(${position.x} ${position.y})`);
-          move.item.style.opacity = reduced.matches ? 0 : clamp(Math.min(progress * 7, (1 - progress) * 7));
+          move.item.style.opacity = arrival(time / 1000, (move.start + 620) / 1000) ? 0.9 : reduced.matches ? 0 : clamp(Math.min(progress * 7, (1 - progress) * 7));
         }
       }
-      for (const {card, sub, glyph, kind, state, before, detail, at} of cards) {
+      for (const {card, sub, glyph, state, before, detail, at} of cards) {
         const ready = time >= at;
         const label = T(!ready && before ? before : detail);
         if (sub.textContent !== label) sub.textContent = label;
         card.dataset.state = state === 'pending' && !ready ? 'pending' : state === 'cleared' && ready ? 'cleared' : '';
         glyph.style.opacity = card.dataset.state === 'pending' || card.dataset.state === 'cleared' ? 0.23 : 1;
-        if (kind === 'work') {
-          const tick = reduced.matches ? 4 : Math.floor(time / 230) % 5;
-          Array.from(glyph.children).forEach((bar, i) => {
-            bar.style.opacity = i <= tick ? 1 : 0.25;
-          });
-        }
       }
     }
 
     function loop(now) {
-      elapsed = (elapsed + Math.max(0, Math.min(56, now - last))) % duration;
+      elapsed = (elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * (Math.max(0, Math.min(56, now - last))) / 1000, settled) * 1000) % duration;
       last = now;
       paint(elapsed);
       raf = requestAnimationFrame(loop);
@@ -281,6 +302,7 @@
     function show(i) {
       index = i;
       elapsed = 0;
+      frameClock.reset();
       draw();
       paint(reduced.matches ? duration - 1 : 0);
       start();
@@ -312,9 +334,34 @@
         svg.remove();
       },
       ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => index
     };
   }
+
+  const beatScenes = [
+    [
+      [0,0.812, "将同一训练步的状态保存进检查点", "Save the state from the same training step"]
+    ],
+    [
+      [0,0.652, "各训练进程写出自己持有的分片", "Each training process writes its own shard"]
+    ],
+    [
+      [0,0.652, "分片的写入结果送交协调进程", "Shard write results reach the coordinator"],
+      [0.88,1.552, "分片齐备后标记检查点完整", "Mark the checkpoint complete after shards arrive"]
+    ],
+    [
+      [0,0.652, "训练状态复制到暂存区", "Training state is copied to a staging buffer"],
+      [0.9,1.552, "暂存副本后台写入持久存储", "The staged copy is written to durable storage"]
+    ],
+    [
+      [0,0.652, "找到最新完整检查点", "Find the latest complete checkpoint"],
+      [0.84,1.512, "训练进程读取状态并续跑", "The training process restores state and resumes"]
+    ]
+  ];
 
   window.SSAnim ||= {};
   window.SSAnim['ckpt'] = {steps: scenes.length, mount};

@@ -21,6 +21,55 @@ var ARIA="VAST 租户的数据路径、VIP 池、资源上限、加密组与审�
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 var NS='http://www.w3.org/2000/svg';
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+let elapsed=0;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:4.4,list:[
+        {s:.2,t:3.54,label:lang()==='en'?"Requests reach their own tenant directories":"请求抵达各自租户的目录"},
+      ]};
+    }
+    case 1: {
+      return {T:7,list:[
+        {s:.2,t:3.24,label:lang()==='en'?"A request with a matching source IP is allowed":"匹配来源 IP 的请求获准"},
+        {s:3.8,t:5.43,label:lang()==='en'?"The request from a different source is denied":"其他来源的请求被拒绝"},
+      ]};
+    }
+    case 2: {
+      return {T:3.6,list:[
+        {s:.15,t:3.24,label:lang()==='en'?"Data reaches tenant directories through their assigned CNode groups":"数据沿绑定的 CNode 组抵达租户目录"},
+      ]};
+    }
+    case 3: {
+      return {T:9.5,list:[
+        {s:.3,t:8.29,label:lang()==='en'?"Requests reach their tenants as the rate limiter drains":"限流队列放行，请求抵达各租户"},
+      ]};
+    }
+    case 4: {
+      return {T:9.5,list:[
+        {s:.35,t:4.53,label:lang()==='en'?"Keys are assigned and authorized requests reach their directories":"配置密钥后，授权请求抵达各自目录"},
+        {s:5.2,t:7.95,label:lang()==='en'?"Revoking one key group leaves the other tenant accessible":"撤销一组密钥后，另一租户仍可读写"},
+      ]};
+    }
+    case 5: {
+      return {T:7,list:[
+        {s:.35,t:1.2,label:lang()==='en'?"The tenant administrator enters their own scope":"租户管理员进入自己的管理范围"},
+        {s:1.6,t:4.97,label:lang()==='en'?"Audit entries from both paths reach the default tenant":"两边的审计记录都写入默认租户"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 host.classList.add('ssa-v-mt');host.innerHTML='';
 const svg=document.createElementNS(NS,'svg');svg.setAttribute('class','ssa-scene');svg.setAttribute('role','img');host.appendChild(svg);
@@ -38,7 +87,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function plen(pts){let s=0;for(let i=1;i<pts.length;i++)s+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);return s}
 function at(pts,u){u=clamp(u,0,1);let d=u*plen(pts);for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],l=Math.hypot(b.x-a.x,b.y-a.y);if(d<=l||i===pts.length-1){const k=l?Math.min(1,d/l):0;return {x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k}}d-=l}return pts[pts.length-1]}
 function cat(...ps){const o=[];ps.forEach(p=>p.forEach(q=>{const l=o[o.length-1];if(!l||l.x!==q.x||l.y!==q.y)o.push(q)}));return o}
-let L=null,E,S,step=0,T0=0,raf=0,paused=!!opts.paused,dead=false,pausedAt=0;
+let L=null,E,S,step=0,raf=0,paused=!!opts.paused,dead=false;
 function pk(cls){const r=el('rect',{x:-L.pw/2,y:-L.ph/2,width:L.pw,height:L.ph,rx:4,class:'pkt '+(cls||'')},E.pk);const o={el:r};S.items.push(o);put(o,-99,-99,0);return o}
 function dot(cls){const r=el('circle',{r:L.dr,cx:0,cy:0,class:'dot '+(cls||'')},E.pk);const o={el:r};S.items.push(o);put(o,-99,-99,0);return o}
 function put(o,x,y,a){if(typeof x==='object'){a=y;y=x.y;x=x.x}o.el.setAttribute('transform',`translate(${x.toFixed(1)} ${y.toFixed(1)})`);o.el.style.opacity=a==null?1:a}
@@ -197,7 +246,7 @@ M[3]={enter(){E.busM.style.opacity=0;cap('租户 A 带宽限流','ochre-t');bot(
   E.grp.forEach(g=>g.classList.add('on'));E.cn[0].classList.toggle('hot',u>1.5&&u<1.3+(NA-1)*GAP)}};
 /* 5：示例中两个租户选用不同加密组 */
 M[4]={enter(){S.v.in=dot('v');S.v.k=[dot('v'),dot('v')];S.v.a=pk();S.v.b=pk('b')},
- frame(t){const u=t%9.5,rv=u>4.5;
+ frame(t){const u=t%9.5,rv=u>4.65;
   E.ekmL.forEach((l,i)=>{l.classList.toggle('vio',!(rv&&i===0));l.classList.toggle('hot',rv&&i===0)});
   run(S.v.in,E.keyIn,u,0.35,0.6,0.15);
   ['A','B'].forEach((k,i)=>{run(S.v.k[i],E.keyOut[i],u,1.0+i*0.24,0.9,0.1);
@@ -222,20 +271,32 @@ M[5]={enter(){E.cl.A.t.textContent=T('租户 A 管理员');E.cl.O.t.textContent=
 /* ---------- 引擎 ---------- */
 function applyVis(){svg.setAttribute('data-step',step+1);svg.querySelectorAll('[data-show]').forEach(g=>g.classList.toggle('hid',!g.dataset.show.split(' ').includes(String(step+1))))}
 function newSim(){if(S)S.items.forEach(o=>o.el.remove());S={items:[],v:{}}}
-function loop(now){const t=Math.max(0,(now-T0)/1000);M[step].frame(t);raf=requestAnimationFrame(loop)}
-function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;raf=requestAnimationFrame(loop)}
+
+function loop(now){
+  const dt=advancePlayback(now,elapsed);
+  if(dt>0){elapsed+=dt;const t=elapsed;M[step].frame(t)}
+  raf=requestAnimationFrame(loop);
+}
+function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
 const STILL=[3.4,5.6,2.4,4.2,6.2,4.2];
-function enter(i){step=i;cancelAnimationFrame(raf);newSim();reset();applyVis();M[i].enter();
-  if(reduce){M[i].frame(STILL[i]);return}
-  M[i].frame(0);T0=pausedAt=performance.now();go()}
-function rebuild(){build();enter(step)}
+function enter(i,target,beat=-1){step=i;cancelAnimationFrame(raf);newSim();reset();applyVis();M[i].enter();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;elapsed=target??(reduce?STILL[i]:0);
+  M[i].frame(elapsed);go()}
+function rebuild(){
+  const position=paused&&true?(elapsed):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();enter(0);
 const ctrl={
+  beats(){return activeBeats},
+  time(){return elapsed},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(M.length-1,i)))},
-  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf);pausedAt=performance.now()},
-  resume(){if(!paused)return;paused=false;T0+=performance.now()-pausedAt;go()},
+  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf)},
+  resume(){if(!paused)return;paused=false;go()},
   destroy(){dead=true;cancelAnimationFrame(raf);mq.removeEventListener('change',rebuild);document.removeEventListener('ss-lang',onLang);host.innerHTML='';host.classList.remove('ssa-v-mt')},
   ratio(){return L.W/L.H},
   step(){return step}

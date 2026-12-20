@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="../../assets/brand/brand.css?v=bf9d99d8">
 <link rel="stylesheet" href="../../assets/anim/v-ebox.css?v=5f9ea14c">
 <script>window.SS_ROOT='../../';</script>
-<link rel="stylesheet" href="../../assets/topic.css?v=402bf34c">
+<link rel="stylesheet" href="../../assets/topic.css?v=7e91aceb">
 </head>
 <body>
 <script src="../../assets/symbols.js?v=01f317a9"></script>
@@ -55,10 +55,8 @@
 
   <div class="doc"><article id="art"></article></div>
 
-  <div class="rel">
-    <div><h3 data-en="Read First">先看</h3><ul id="relprev"></ul></div>
-    <div><h3 data-en="Read Next">接着看</h3><ul id="relnext"></ul></div>
-    <div class="src"><h3 data-en="Sources">出处</h3><ul>
+  <section class="source-section" aria-labelledby="sources-title">
+    <div class="src"><h2 id="sources-title" data-en="Sources">出处</h2><ul>
       <li data-en="&lt;a class=&quot;gen-source&quot; href=&quot;https://assets.ctfassets.net/2f3meiv6rg5s/6lLiTeHJnDlaXR2k8kbvvR/267afb649931f68a8c7cfc6655da53c3/WP-VAST-AI-Operating-System_VAST-Data-2026.pdf&quot;&gt;VAST AI Operating System White Paper&lt;/a&gt;"><a class="gen-source" href="https://assets.ctfassets.net/2f3meiv6rg5s/6lLiTeHJnDlaXR2k8kbvvR/267afb649931f68a8c7cfc6655da53c3/WP-VAST-AI-Operating-System_VAST-Data-2026.pdf">VAST AI Operating System 白皮书</a></li>
       <li data-en="&lt;a class=&quot;gen-source&quot; href=&quot;https://docs.vastdata.com/docs-5-5/docs/adding-cboxes-dboxes-or-eboxes-to-a-cluster&quot;&gt;VAST Cluster Installation and Expansion&lt;/a&gt;"><a class="gen-source" href="https://docs.vastdata.com/docs-5-5/docs/adding-cboxes-dboxes-or-eboxes-to-a-cluster">VAST 集群安装与扩容文档</a></li>
       <li data-en="&lt;a class=&quot;gen-source&quot; href=&quot;https://docs.vastdata.com/reference/docs/ebox-gen-2&quot;&gt;VAST EBox Generation 2 Specification&lt;/a&gt;"><a class="gen-source" href="https://docs.vastdata.com/reference/docs/ebox-gen-2">VAST EBox Generation 2 规格</a></li>
@@ -72,6 +70,11 @@
       <li data-en="&lt;a class=&quot;gen-source&quot; href=&quot;https://docs.vastdata.com/reference/docs/lenovo-gen1-ebox-1u10-drive&quot;&gt;Lenovo Gen 1 Qualified Configuration&lt;/a&gt;"><a class="gen-source" href="https://docs.vastdata.com/reference/docs/lenovo-gen1-ebox-1u10-drive">Lenovo Gen 1 验证配置</a></li>
       <li data-en="Animations are schematic and show no measured numbers.">动画为示意，不代表实测数字。</li>
     </ul></div>
+  </section>
+
+  <div class="rel">
+    <div><h3 data-en="Background">相关基础</h3><ul id="relprev"></ul></div>
+    <div><h3 data-en="Further Reading">延伸阅读</h3><ul id="relnext"></ul></div>
   </div>
 </main>
 
@@ -92,12 +95,12 @@
 </div></footer>
 
 <script src="../../data/lines.js?v=ea549bad"></script>
-<script src="../../data/stations.js?v=bd950853"></script>
+<script src="../../data/stations.js?v=9db22ed9"></script>
 <script src="../../data/maps.js?v=3919b7c0"></script>
 <script src="../../data/talks.js?v=de2cda57"></script>
 <script src="../../data/vendors.js?v=ed1fff55"></script>
-<script src="../../assets/core.js?v=6073ae82"></script>
-<script src="../../assets/anim/v-ebox.js?v=ed195bf8"></script>
+<script src="../../assets/core.js?v=c6bd7787"></script>
+<script src="../../assets/anim/v-ebox.js?v=8642fcd0"></script>
 <script>
 window.SS_TOPIC_CFG={
  "anim": "v-ebox",
@@ -114,10 +117,12 @@ window.SS_TOPIC_CFG={
    ],
    "b": [
     [
+     "<p>CNode 和 DNode 在同一台主机上承担不同的软件角色。<a class=\"gen-source\" href=\"https://www.supermicro.com/flyer/f_SMCI_VAST_EBox.pdf\">Supermicro EBox 产品资料</a></p>",
      "<p>EBox 的 E 代表 Everything。EBox 采用通过 VAST 验证的行业标准服务器，在同一台服务器中运行 CNode 和 DNode 容器。</p>",
      "<p>CNode 处理协议请求并参与管理 Element Store。两个 DNode 将 SCM 和大容量闪存 SSD 接入集群的 NVMe 网络。正常运行时，每个 DNode 负责一半 SSD。 <a href=\"https://assets.ctfassets.net/2f3meiv6rg5s/6lLiTeHJnDlaXR2k8kbvvR/267afb649931f68a8c7cfc6655da53c3/WP-VAST-AI-Operating-System_VAST-Data-2026.pdf#page=31\">VAST 白皮书，第 30–31 页</a></p>"
     ],
     [
+     "<p>CNode and DNode perform different software roles on the same host. <a class=\"gen-source\" href=\"https://www.supermicro.com/flyer/f_SMCI_VAST_EBox.pdf\">Supermicro EBox Flyer</a></p>",
      "<p>The E in EBox stands for Everything. An EBox runs CNode and DNode containers in the same VAST-validated industry-standard server.</p>",
      "<p>The CNode handles protocol requests and helps manage the Element Store. The two DNodes connect SCM and high-capacity flash SSDs to the cluster’s NVMe fabric. In normal operation, each DNode handles half the drives. <a href=\"https://assets.ctfassets.net/2f3meiv6rg5s/6lLiTeHJnDlaXR2k8kbvvR/267afb649931f68a8c7cfc6655da53c3/WP-VAST-AI-Operating-System_VAST-Data-2026.pdf#page=31\">VAST white paper, pp. 30–31</a></p>"
     ]
@@ -292,7 +297,7 @@ window.SS_TOPIC_CFG={
  ]
 };
 </script>
-<script src="../../assets/topic.js?v=c628a714"></script>
+<script src="../../assets/topic.js?v=83d3dec0"></script>
 <script>
 document.addEventListener('ss-lang', function () {
   document.title = document.querySelector('h1').textContent + " · Shan's Stack";

@@ -162,7 +162,7 @@
         const progress = clamp((time - start) / (end - start));
         const pt = path.getPointAtLength(length * progress);
         item.setAttribute('transform', 'translate(' + pt.x + ' ' + pt.y + ')');
-        item.style.opacity = clamp((time - start) * 10) * clamp((end - time) * 10);
+        item.style.opacity = arrival(time, end) ? 0.9 : clamp((time - start) * 10) * clamp((end - time) * 10);
       });
     }
 
@@ -231,10 +231,7 @@
         tile(boxes[i], data);
         if (!arrivals[i].length) return;
         effects.push(time => {
-          const active = arrivals[i].reduce((highlight, arrived) => {
-            const pulse = time < arrived ? 0 : 1-clamp((time-arrived)/.65);
-            return Math.max(highlight, pulse);
-          }, 0);
+          const active = arrivals[i].some(arrived => time >= arrived) ? 1 : 0;
           outlines[i].style.strokeWidth = 1.25 + 2*active;
         });
       });
@@ -304,6 +301,33 @@
       return media.matches ? 360/482 : 920/376;
     }
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 4.8;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[current];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      content.style.opacity = 1;
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const effect of effects) effect(time);
     }
@@ -313,6 +337,8 @@
       width = size(920, 360);
       height = size(376, 482);
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       last = undefined;
       effects = [];
       svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
@@ -328,7 +354,7 @@
     }
 
     function tick(now) {
-      elapsed += Math.min(.06, Math.max(0, (now - (last ?? now))/1000));
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(.06, Math.max(0, (now - (last ?? now))/1000)), settled);
       last = now;
       const time = elapsed % 4.8;
       content.style.opacity = clamp(time/.22) * clamp((4.8-time)/.26);
@@ -385,11 +411,40 @@
         delete host.__anim;
       },
       ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => current
     };
     host.__anim = animation;
     return animation;
   }
+
+  const beatScenes = [
+    [
+      [0.38,1.46, "新提示词进入共享调度器", "A new prompt reaches the shared scheduler"],
+      [1.48,2.212, "活跃序列也提交解码工作", "An active sequence submits decode work"],
+      [2.44,3.192, "两类工作由同一执行组接收", "Both work types go to the same execution pool"]
+    ],
+    [
+      [0.64,2.252, "预填充并行处理输入，解码依次生成", "Prefill processes inputs in parallel as decode streams output"],
+      [2.64,3.252, "解码继续输出后续 Token", "Decode continues streaming later tokens"]
+    ],
+    [
+      [0.44,2.992, "KV 副本跨执行组传给解码端", "A KV copy crosses worker pools to the decoder"]
+    ],
+    null,
+    [
+      [0,0.292, "时间轴标记请求发出", "The timeline marks request dispatch"],
+      [0.64,0.932, "时间轴标记首个 Token", "The timeline marks the first token"],
+      [1.3,2.232, "时间轴标记后续 Token 间隔", "The timeline marks later token gaps"]
+    ],
+    [
+      [0.52,1.672, "预填充结束后开始交接 KV", "KV handoff begins after prefill"],
+      [1.82,2.972, "收到 KV 后进入解码并观察生成间隔", "Decode receives KV and exposes output cadence"]
+    ]
+  ];
 
   (window.SSAnim ||= {})[id] = {steps: scenes.length, mount};
 })();

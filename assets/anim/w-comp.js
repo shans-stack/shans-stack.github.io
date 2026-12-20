@@ -58,7 +58,18 @@
     ]
   };
 
+  const playbackCues = [
+    [{"s":0.4,"t":1.74,"label":["Operator → 租户 A、租户 B","Operator → Tenant A, Tenant B"]}],
+    [{"s":0.5,"t":1.44,"label":["WekaCluster A → 专用资源 A、WekaCluster B → 专用资源 B","WekaCluster A → Resources A · WekaCluster B → Resources B"]}],
+    [{"s":0.4,"t":1.6,"label":["SSD Proxy → WekaCluster A、WekaCluster B","SSD Proxy → WekaCluster A, WekaCluster B"]}],
+    [{"s":0.4,"t":1.34,"label":["租户配置 A → WekaCluster A、租户配置 B → WekaCluster B","Tenant A Settings → WekaCluster A · Tenant B Settings → WekaCluster B"]}],
+    [{"s":0.6,"t":1.8,"label":["配置 A → WekaCluster A","Settings A → WekaCluster A"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const arrow = id + '-arrow-' + ++serial;
@@ -150,24 +161,33 @@
     }
 
     function draw(time) {
-      const end = reduced.matches;
+      const end = (reduced.matches && !manualFrame);
       for (const [layer, begin, finish] of layers) {
         layer.style.opacity = end ? Number(finish === Infinity) : (begin ? Math.min(1, Math.max(0, (time - begin) / .26)) : 1) *
           Math.min(1, Math.max(0, (finish - time) / .26));
       }
       for (const {path, packet, length, start} of packets) {
         const progress = (time - start) / .9;
-        const show = !end && progress >= 0 && progress <= 1;
+        const show = !end && progress >= 0 && progress <= 1.14;
         packet.style.opacity = show ? 1 : 0;
         if (show) {
-          const {x, y} = path.getPointAtLength(length * progress);
+          const {x, y} = path.getPointAtLength(length * Math.min(1, progress));
           packet.setAttribute('transform', 'translate(' + x + ' ' + y + ')');
         }
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: 6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, (now - last) / 1000);
+      elapsed += advancePlayback(Math.max(0, (now - last) / 1000));
       last = now;
       const time = elapsed % 6;
       svg.style.opacity = Math.min(1, (6 - time) / .3, .55 + time / .3);
@@ -179,7 +199,7 @@
     function restart() {
       stop();
       build();
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       svg.style.opacity = 1;
       draw(0);
       if (!paused && !reduced.matches) {
@@ -193,6 +213,20 @@
     document.addEventListener('ss-lang', restart);
     restart();
     const controller = {
+      time() { return elapsed % 6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (6);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { svg.style.opacity = 1; draw(elapsed % 6); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { index = Math.max(0, Math.min(scenes.length - 1, i)); restart(); },
       pause() { paused = true; stop(); },
       resume() {

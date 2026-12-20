@@ -101,7 +101,17 @@
   ];
   const views = [[760, 320], [352, 400]];
 
+  const playbackCues = [
+    [{"s":0.2,"t":0.665,"label":["查看Blackwell Ultra GPU","Highlight Blackwell Ultra GPU"]},{"s":1.35,"t":1.815,"label":["查看主机","Highlight Host"]},{"s":2.5,"t":2.965,"label":["查看本地固态盘","Highlight Local SSDs"]},{"s":3.65,"t":4.115,"label":["查看网卡与 DPU","Highlight Adapters and DPUs"]}],
+    [{"s":0.15,"t":0.94,"label":["GPU → NVLink Switch","GPU → NVLink Switch"]},{"s":0.95,"t":1.77,"label":["NVLink Switch → GPU","NVLink Switch → GPU"]},{"s":2,"t":2.79,"label":["GPU → ConnectX-8","GPU → ConnectX-8"]},{"s":2.8,"t":3.615,"label":["ConnectX-8 → 集群网络","ConnectX-8 → Cluster Fabric"]},{"s":3.65,"t":4.47,"label":["BlueField-3 → 存储／管理网","BlueField-3 → Storage / Mgmt"]}],
+    [{"s":0.15,"t":0.615,"label":["查看B200 GPU","Highlight B200 GPU"]},{"s":1.15,"t":1.615,"label":["查看NVLink 5","Highlight NVLink 5"]}],
+    [{"s":0.2,"t":1.02,"label":["Vera 与 Rubin → NVLink","Vera and Rubin → NVLink"]},{"s":1.2,"t":2.02,"label":["NVLink → Vera 与 Rubin","NVLink → Vera and Rubin"]}],
+    [{"s":0.15,"t":0.615,"label":["查看DGX 计算单元","Highlight DGX Compute"]},{"s":0.85,"t":1.315,"label":["查看集群网络","Highlight Cluster Fabric"]},{"s":1.55,"t":2.015,"label":["查看共享存储","Highlight Shared Storage"]},{"s":2.25,"t":2.715,"label":["查看管理软件","Highlight Management"]},{"s":3.05,"t":3.515,"label":["查看BasePOD / SuperPOD","Highlight BasePOD / SuperPOD"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const layout = matchMedia("(max-width: 640px)");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const ns = "http://www.w3.org/2000/svg";
@@ -170,9 +180,10 @@
       const distance = path.getTotalLength();
       effects.push((time, still) => {
         const phase = (time - start) / 0.78;
-        block.style.opacity = still ? 0 : Math.max(0, Math.min(1, phase * 9, (1 - phase) * 9));
-        if (!still && phase > 0 && phase < 1) {
-          const p = path.getPointAtLength(distance * phase);
+        const landed = phase >= 1 && phase <= 1.15;
+        block.style.opacity = still ? 0 : landed ? .85 : Math.max(0, Math.min(1, phase * 9, (1 - phase) * 9));
+        if (!still && phase > 0 && (phase < 1 || landed)) {
+          const p = path.getPointAtLength(distance * Math.min(1, phase));
           block.setAttribute("transform", "translate(" + p.x + " " + p.y + ")");
         }
       });
@@ -231,8 +242,17 @@
       for (const effect of effects) effect(elapsed % 5.1, still);
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 5.1, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += last === null ? 0 : Math.max(0, Math.min(50, now - last)) / 1000;
+      elapsed += advancePlayback(last === null ? 0 : Math.max(0, Math.min(50, now - last)) / 1000);
       last = now;
       render(false);
       raf = requestAnimationFrame(tick);
@@ -250,7 +270,7 @@
 
     function rebuild() {
       stop();
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       draw();
       render(motion.matches);
       if (onLayout) onLayout(ratio(), layout.matches);
@@ -263,6 +283,19 @@
     rebuild();
 
     return {
+      time() { return elapsed % 5.1; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.1);
+        beatClock.reset();
+        last = performance.now();
+        render(false);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         step = Math.max(0, Math.min(scenes.length - 1, i));
         rebuild();

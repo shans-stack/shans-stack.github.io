@@ -10,7 +10,20 @@
     ['原生挂载与增强客户端', 'Native Mounts and the Enhanced Client']
   ];
 
+  const playbackCues = [
+    [{"s":0,"t":3.29,"label":["NFS 挂载点 → 服务端 IP","NFS mount → Server IP"]}],
+    [{"s":0,"t":2.63,"label":["NFS 挂载点 → 服务端 IP","NFS mount → Server IP"]}],
+    [{"s":0,"t":2.63,"label":["NFS 挂载点 → CNode A","NFS mount → CNode A"]}],
+    null,
+    [{"s":0,"t":2.29,"label":["网卡 A → CNode A、网卡 B → CNode B","NIC A → CNode A · NIC B → CNode B"]}],
+    [{"s":0,"t":2.35,"label":["文件 A → VIP A、VIP B","File A → VIP A, VIP B"]}],
+    null
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const mq = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(NS, 'svg');
@@ -180,17 +193,26 @@
       for (const counter of counters) counter.count = 0;
       for (const { path, length, packet, delay, still, duration, counter } of flows) {
         const p = (t - delay) / duration;
-        const u = reduced.matches ? (still ?? 1) : Math.max(0, Math.min(1, p));
+        const u = (reduced.matches && !manualFrame) ? (still ?? 1) : Math.max(0, Math.min(1, p));
         const pos = path.getPointAtLength(length * u);
         packet.setAttribute('transform', 'translate(' + pos.x + ' ' + pos.y + ')');
-        packet.style.opacity = reduced.matches ? Number(still != null) : Math.max(0, Math.min(1, p * 12, (1 - p) * 12));
-        if (counter && (reduced.matches ? still == null : p >= 1)) counter.count++;
+        packet.style.opacity = (reduced.matches && !manualFrame) ? Number(still != null) : Math.max(0, Math.min(1, p * 12, (1 - p) * 12));
+        if (counter && ((reduced.matches && !manualFrame) ? still == null : p >= 1)) counter.count++;
       }
       for (const counter of counters) counter.label.textContent = T('已送达 ', 'Delivered ') + counter.count;
     }
 
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 5.6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      elapsed += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
       last = now;
       paint();
       frame = requestAnimationFrame(tick);
@@ -207,7 +229,7 @@
       const resized = mobile !== mq.matches;
       mobile = mq.matches;
       [width, height] = mobile ? [360, 420] : [720, 360];
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       flows = [];
       counters = [];
       svg.replaceChildren();
@@ -228,6 +250,20 @@
     document.addEventListener('ss-lang', redraw);
     redraw();
     const control = {
+      time() { return elapsed % 5.6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.6);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { current = Math.max(0, Math.min(titles.length - 1, i)); redraw(); },
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { if (paused) { paused = false; run(); } },

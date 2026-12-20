@@ -3,7 +3,7 @@
 
   const EN = {
   "表元数据": "Table Metadata",
-  "选定快照": "Selected Snapshot",
+  "选定快照": "Snapshot",
   "固定可见范围": "Fix visibility",
   "清单列表与清单": "Manifest List + Manifests",
   "解析文件引用": "Resolve file refs",
@@ -251,16 +251,50 @@
         const card = el('g', {'data-tone': tone}, bodies);
         const outline = rect(x - w / 2, y - h / 2, w, h, card, 6);
         outline.setAttribute('class', name + '-node');
-        text(x, y - 17, T(label), 'label', card);
-        const sub = text(x, y + 5, '', 'detail', card);
+        const heading = T(label);
+        const wrap = label === '清单列表与清单' && window.SS_LANG === 'en';
+        if (wrap) {
+          const [list, manifests] = heading.split(' + ');
+          const title = text(x, y - 20, '', 'label', card);
+          el('tspan', {x, y: y - 20}, title).textContent = list;
+          el('tspan', {x, y: y}, title).textContent = '+ ' + manifests;
+        } else text(x, y - 17, heading, 'label', card);
+        const sub = text(x, y + (wrap ? 17 : 5), '', 'detail', card);
         const glyph = el('g', {class: name + '-marks'}, card);
-        marks(kind, x, y + 24, glyph);
+        marks(kind, x, y + (wrap ? 30 : 24), glyph);
         const at = commit ?? arrivals[i];
-        return {card, sub, glyph, kind, state, before, detail, at};
+        return {card, sub, glyph, state, before, detail, at};
       });
       text(small.matches ? 180 : 450, small.matches ? 400 : 313,
         T('示意，不代表实测数字'), 'note');
       duration = Math.max(...arrivals, commit ?? 0) + 1600;
+      settled = beats();
+    }
+
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => duration / 1000;
+    const playhead = () => (elapsed / 1000) % period();
+
+    function beats() {
+      const phase = beatScenes[index];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t * 1000;
+      frameClock.reset();
+      paint(elapsed);
     }
 
     function paint(time) {
@@ -272,26 +306,20 @@
           const progress = (time - move.start) / 620;
           const position = path.getPointAtLength(length * clamp(progress));
           move.item.setAttribute('transform', `translate(${position.x} ${position.y})`);
-          move.item.style.opacity = reduced.matches ? 0 : clamp(Math.min(progress * 7, (1 - progress) * 7));
+          move.item.style.opacity = arrival(time / 1000, (move.start + 620) / 1000) ? 0.9 : reduced.matches ? 0 : clamp(Math.min(progress * 7, (1 - progress) * 7));
         }
       }
-      for (const {card, sub, glyph, kind, state, before, detail, at} of cards) {
+      for (const {card, sub, glyph, state, before, detail, at} of cards) {
         const ready = time >= at;
         const label = T(!ready && before ? before : detail);
         if (sub.textContent !== label) sub.textContent = label;
         card.dataset.state = state === 'pending' && !ready ? 'pending' : state === 'cleared' && ready ? 'cleared' : '';
         glyph.style.opacity = card.dataset.state === 'pending' || card.dataset.state === 'cleared' ? 0.23 : 1;
-        if (kind === 'work') {
-          const tick = reduced.matches ? 4 : Math.floor(time / 230) % 5;
-          Array.from(glyph.children).forEach((bar, i) => {
-            bar.style.opacity = i <= tick ? 1 : 0.25;
-          });
-        }
       }
     }
 
     function loop(now) {
-      elapsed = (elapsed + Math.max(0, Math.min(56, now - last))) % duration;
+      elapsed = (elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * (Math.max(0, Math.min(56, now - last))) / 1000, settled) * 1000) % duration;
       last = now;
       paint(elapsed);
       raf = requestAnimationFrame(loop);
@@ -307,6 +335,7 @@
     function show(i) {
       index = i;
       elapsed = 0;
+      frameClock.reset();
       draw();
       paint(reduced.matches ? duration - 1 : 0);
       start();
@@ -338,9 +367,36 @@
         svg.remove();
       },
       ratio,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => index
     };
   }
+
+  const beatScenes = [
+    [
+      [0,0.652, "从目录查表的元数据指针", "Look up the table metadata pointer in the catalog"],
+      [0.72,1.372, "根据表元数据确定快照", "Resolve the snapshot from table metadata"],
+      [1.44,2.092, "快照确定本次可见文件", "The snapshot identifies the visible files"]
+    ],
+    [
+      [0,0.652, "读者将查询固定到快照", "The reader pins the query to a snapshot"],
+      [0.78,1.432, "读取该快照对应的文件集合", "Read the files belonging to that snapshot"]
+    ],
+    [
+      [1.38,1.432, "目录指针原子切换到新元数据", "The catalog pointer switches atomically to the new metadata"]
+    ],
+    [
+      [0,0.652, "依据文件统计量过滤候选文件", "Prune candidate files using file statistics"],
+      [0.8,1.472, "扫描满足条件的文件并过滤行", "Scan matching files and filter their rows"]
+    ],
+    [
+      [0,0.652, "选择仍保留的历史快照", "Select a retained historical snapshot"],
+      [0.78,1.432, "读取该快照所引用的历史文件", "Read the historical files referenced by the snapshot"]
+    ]
+  ];
 
   window.SSAnim ||= {};
   window.SSAnim['otf'] = {steps: scenes.length, mount};

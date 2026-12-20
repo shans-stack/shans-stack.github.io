@@ -6,7 +6,7 @@
      slot   颜色槽位 l1 到 l6（颜色在 assets/palette.css，由 tools/pal.py 生成）
      sym    线端符号（assets/symbols.js 里的 symbol id）
      branch 虚线支线：从这一站分出去（站 id），只画到本线最后一站，用虚线
-     d      一句线说明（zh / en） */
+     d      一句线说明（zh / en）；线名已经说清的（如「DDN 硬件」）不写 */
 window.SS = window.SS || {};
 SS.lines = [
   /* ---------- 总图：六条主干线 ---------- */
@@ -24,8 +24,7 @@ SS.lines = [
    d:{zh:'数据放在哪，又怎么快速读回来。', en:'Where data lives and how it comes back fast.'}},
 
   /* ---------- VAST 专题图 ---------- */
-  {id:'v-aios', map:'vast', prod:true, zh:'VAST AI OS', en:'VAST AI OS', slot:'l8', sym:'i-ai',
-   d:{zh:'VAST 的软件层，官方统称 VAST AI OS。', en:'VAST\'s software layer, officially the VAST AI OS.'}},
+  {id:'v-aios', map:'vast', prod:true, zh:'VAST AI OS', en:'VAST AI OS', slot:'l8', sym:'i-ai'},
   {id:'v-ai', map:'vast', zh:'AI 工作负载', en:'AI Workloads', gut:{en:'AI Workloads'}, slot:'l1', sym:'i-dat',
    d:{zh:'VAST 为 AI 训练、推理和检索提供的能力：KV Cache 卸载、向量检索、数据处理、隔离计算与检索应用。', en:'What VAST provides for AI training, inference and retrieval: KV cache offload, vector search, data processing, isolated compute and retrieval applications.'}},
   {id:'v-proto', map:'vast', zh:'访问协议', en:'Access Protocols', gut:{en:'Protocols'}, slot:'l4', sym:'i-net',
@@ -40,12 +39,10 @@ SS.lines = [
    d:{zh:'用什么闪存、写入怎么先落到 SCM 再整理到 QLC。', en:'Which flash is used, and how writes land in SCM before being laid out on QLC.'}},
   {id:'v-red', map:'vast', zh:'数据服务', en:'Data Services', gut:{en:'Data Services'}, slot:'l2', sym:'i-layers',
    d:{zh:'去重与压缩、多租户、SCM 写缓冲和全局命名空间。', en:'Deduplication and compression, multitenancy, the SCM write buffer and the global namespace.'}},
-  {id:'v-hw', map:'vast', prod:true, zh:'VAST 硬件', en:'VAST Hardware', gut:{en:'VAST HW'}, slot:'l7', sym:'i-cmp',
-   d:{zh:'VAST 自己的硬件产品。', en:'VAST\'s own hardware products.'}},
+  {id:'v-hw', map:'vast', prod:true, zh:'VAST 硬件', en:'VAST Hardware', gut:{en:'VAST HW'}, slot:'l7', sym:'i-cmp'},
 
   /* ---------- DDN 专题图 ---------- */
-  {id:'d-hw', map:'ddn', prod:true, zh:'DDN 硬件', en:'DDN Hardware', gut:{en:'DDN HW'}, slot:'l7', sym:'i-cmp',
-   d:{zh:'DDN 自己的硬件产品。', en:'DDN\'s own hardware products.'}},
+  {id:'d-hw', map:'ddn', prod:true, zh:'DDN 硬件', en:'DDN Hardware', gut:{en:'DDN HW'}, slot:'l7', sym:'i-cmp'},
   {id:'d-ext', map:'ddn', prod:true, branch:'d-exahw', zh:'EXAScaler 扩展柜', en:'EXAScaler Expansion', gut:{zh:'扩展柜',en:'Expansion'}, slot:'l7', sym:'i-cmp',
    d:{zh:'接在 EXAScaler 设备后面、为它增加盘位的扩展柜。', en:'Expansion enclosures that add drive bays behind EXAScaler systems.'}},
   {id:'d-lus', map:'ddn', zh:'EXAScaler 架构', en:'EXAScaler Architecture', gut:{en:'EXAScaler'}, slot:'l3', sym:'i-arch',
@@ -60,8 +57,7 @@ SS.lines = [
    d:{zh:'客户端用什么方式读写数据：原生客户端、NFS / SMB 网关、S3、Kubernetes CSI 和 GPUDirect Storage。', en:'How clients read and write data: the native client, NFS / SMB gateways, S3, Kubernetes CSI and GPUDirect Storage.'}},
   {id:'d-inf', map:'ddn', zh:'Infinia 架构', en:'Infinia Architecture', gut:{en:'Infinia'}, slot:'l3', sym:'i-key',
    d:{zh:'Infinia 怎样以键值存储为底座，在上面提供各种协议。', en:'How Infinia builds on a key-value store and serves protocols on top.'}},
-  {id:'d-sw', map:'ddn', prod:true, zh:'DDN 软件', en:'DDN Software', gut:{en:'DDN SW'}, slot:'l8', sym:'i-ai',
-   d:{zh:'DDN 自己的软件产品。', en:'DDN\'s own software products.'}},
+  {id:'d-sw', map:'ddn', prod:true, zh:'DDN 软件', en:'DDN Software', gut:{en:'DDN SW'}, slot:'l8', sym:'i-ai'},
 
   /* ---------- WEKA 专题图 ---------- */
   {id:'w-proto', map:'weka', zh:'访问协议', en:'Access Protocols', gut:{en:'Protocols'}, slot:'l4', sym:'i-net',
@@ -76,10 +72,8 @@ SS.lines = [
    d:{zh:'一体机、参考设计、公有云、Kubernetes，和跑在 GPU 服务器上的几种搭法。', en:'Appliances, reference designs, public cloud, Kubernetes, and running on the GPU servers themselves.'}},
   {id:'w-ai', map:'weka', zh:'AI 工作负载', en:'AI Workloads', gut:{en:'AI Workloads'}, slot:'l1', sym:'i-dat',
    d:{zh:'WEKA 为 AI 推理提供的能力：KV Cache 卸载。', en:'What WEKA provides for AI inference: KV cache offload.'}},
-  {id:'w-sw', map:'weka', prod:true, zh:'WEKA 软件', en:'WEKA Software', gut:{en:'WEKA SW'}, slot:'l8', sym:'i-ai',
-   d:{zh:'WEKA 自己的软件产品。', en:'WEKA\'s own software products.'}},
-  {id:'w-hw', map:'weka', prod:true, zh:'WEKA 硬件', en:'WEKA Hardware', gut:{en:'WEKA HW'}, slot:'l7', sym:'i-cmp',
-   d:{zh:'WEKA 自己的硬件产品。', en:'WEKA\'s own hardware products.'}},
+  {id:'w-sw', map:'weka', prod:true, zh:'WEKA 软件', en:'WEKA Software', gut:{en:'WEKA SW'}, slot:'l8', sym:'i-ai'},
+  {id:'w-hw', map:'weka', prod:true, zh:'WEKA 硬件', en:'WEKA Hardware', gut:{en:'WEKA HW'}, slot:'l7', sym:'i-cmp'},
 
   /* ---------- Rafay 专题图 ---------- */
   {id:'f-tok', map:'tokenfactory', zh:'Token 生产', en:'Token Production', gut:{zh:'Token 生产',en:'Tokens'}, slot:'l9', sym:'i-ai',

@@ -22,6 +22,57 @@ var ARIA="表直接存在 VAST 的存储里：视图、行转列、页脚跳块�
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 var NS='http://www.w3.org/2000/svg';
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+let elapsed=0;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function topicTiming(){
+  const s=E.s6;
+  const ingest=Math.max(...Array.from({length:8},(_,k)=>.2+k*.6+(dur(s.toP(k%2))+dur(s.toR(k%2,k)))*.7));
+  const consumer=Math.max(5.9,ingest+.25),consumerEnd=consumer+.66+1.7;
+  const sql=Math.max(8.5,consumerEnd+.25),sqlEnd=sql+.56+2;
+  return {ingest,consumer,consumerEnd,sql,sqlEnd,period:Math.max(12,sqlEnd+.94)};
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:6,list:[
+        {s:.2,t:3.06,label:lang()==='en'?"Tables, files, and objects land on shared storage":"表、文件与对象落到同一套存储"},
+      ]};
+    }
+    case 1: {
+      return {T:12,list:[
+        {s:.3,t:10.15,label:lang()==='en'?"Rows buffer and acknowledge, then column blocks land in flash":"行暂存并确认，列块随后写入闪存"},
+      ]};
+    }
+    case 2: {
+      return {T:8,list:[
+        {s:.4,t:2.55,label:lang()==='en'?"Block statistics rule out irrelevant blocks":"按块统计值排除无关块"},
+        {s:3.05,t:5.19,label:lang()==='en'?"Read only blocks in the matching range":"只读取符合范围的块"},
+      ]};
+    }
+    case 4: {
+      return {T:6.5,list:[
+        {s:.2,t:3.95,label:lang()==='en'?"Different query engines receive results from the same table":"不同查询引擎从同一张表取得结果"},
+      ]};
+    }
+    case 5: {
+      return {T:topicTiming().period,list:[
+        {s:.2,t:topicTiming().ingest+.05,label:lang()==='en'?"Messages land as rows in their topic tables":"消息作为行写入 topic 对应的表"},
+        {s:topicTiming().consumer,t:topicTiming().consumerEnd+.04,label:lang()==='en'?"The Kafka consumer receives messages by partition":"Kafka 消费者按分区取回消息"},
+        {s:topicTiming().sql,t:topicTiming().sqlEnd+.04,label:lang()==='en'?"The SQL client receives matching rows":"SQL 客户端读取符合条件的行"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 host.classList.add('ssa-'+ID);host.innerHTML='';
 const svg=document.createElementNS(NS,'svg');svg.setAttribute('class','ssa-scene');svg.setAttribute('role','img');host.appendChild(svg);
@@ -29,7 +80,7 @@ const tgl=document.createElement('button');tgl.className='tgl';tgl.type='button'
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mq=matchMedia('(max-width: 640px)');
 const qs=new URLSearchParams(location.search);
-let L=null,E,S,step=0,T0=0,raf=0,last=0,paused=!!opts.paused,dead=false,pausedAt=0;
+let L=null,E,S,step=0,raf=0,paused=!!opts.paused,dead=false;
 /* 文字：中文原样，英文取 EN；手机版放不下的用 ENM */
 function T(s){if(lang()!=='en')return s;if(L&&L.mobile&&ENM[s]!==undefined)return ENM[s];return EN[s]!==undefined?EN[s]:s}
 /* ---------- 通用小工具 ---------- */
@@ -321,17 +372,17 @@ SCENE.modes[4]={enter(){cap('多个引擎查询同一张表','ink2-t');S.v.q=pk(
   s.tbB.classList.toggle('on',u>1.4&&u<4.2)}};
 /* 第 6 步 */
 SCENE.modes[5]={enter(){S.v.m=[];for(let k=0;k<8;k++)S.v.m.push(pk(k%2?'och':''));S.v.k=[0,1,2,3].map(()=>pk());S.v.s=[0,1,2,3,4,5,6,7].map(()=>pk('ok'))},
- frame(t){const s=E.s6,u=t%12;
-  const ph=u<5.8?0:u<8.4?1:2;
+ frame(t){const s=E.s6,flow=topicTiming(),u=t%flow.period;
+  const ph=u<flow.consumer-.1?0:u<flow.sql-.1?1:2;
   cap(['每个 topic 是一张表，消息作为行写入','Kafka 消费者照常按分区读','SQL 读取符合条件的 topic 表'][ph],['ink2-t','slate-t','sage-t'][ph]);
   for(let k=0;k<8;k++){const i=k%2,t0=0.2+k*0.6,p1=s.toP(i),p2=s.toR(i,k);const d1=dur(p1)*0.7,d2=dur(p2)*0.7;
    const o=S.v.m[k];if(u<t0+d1)run(o,p1,u,t0,d1,0);else run(o,p2,u,t0+d1,d2,0.15);
-   const on=u>t0+d1+d2&&u<11.6;const row=s.rows[k];row.r.style.opacity=on?1:0;row.ts.forEach(x=>x.style.opacity=on?1:0);
+   const on=u>t0+d1+d2&&u<flow.period-.4;const row=s.rows[k];row.r.style.opacity=on?1:0;row.ts.forEach(x=>x.style.opacity=on?1:0);
    row.r.setAttribute('class','cell'+(ph===1&&i===0&&on?' on':ph===2&&on?' ok':''));
    s.cnB[i].classList.toggle(i?'och':'on',u>t0+d1-0.1&&u<t0+d1+0.4);}
-  [0,2,4,6].forEach((k,j)=>run(S.v.k[j],s.toK(k),u,5.9+j*0.22,1.7));
+  [0,2,4,6].forEach((k,j)=>run(S.v.k[j],s.toK(k),u,flow.consumer+j*.22,1.7));
   s.cnB[0].classList.toggle('on',ph===1);s.cnB[2].classList.toggle('vio',ph===2);
-  for(let k=0;k<8;k++)run(S.v.s[k],s.toS(k),u,8.5+k*0.08,2.0)}};
+  for(let k=0;k<8;k++)run(S.v.s[k],s.toS(k),u,flow.sql+k*.08,2.0)}};
 /* ---------- 引擎 ---------- */
 const TG=SCENE.toggles||{};
 const tstate={};Object.keys(TG).forEach(k=>{const g=TG[k],v=qs.get(g.param);tstate[k]=g.values.indexOf(v)>-1?v:g.values[0]});
@@ -348,15 +399,21 @@ function applyVis(){
   svg.querySelectorAll('[data-dim]').forEach(g=>g.classList.toggle('dim',g.dataset.dim.split(' ').includes(String(step+1))));
 }
 function newSim(){if(S)S.items.forEach(o=>o.el.remove());S={items:[],v:{}}}
-function loop(now){last=now;const t=Math.max(0,(now-T0)/1000);SCENE.modes[step].frame(t);raf=requestAnimationFrame(loop)}
-function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+
+function loop(now){
+  const dt=advancePlayback(now,elapsed);
+  if(dt>0){elapsed+=dt;const t=elapsed;SCENE.modes[step].frame(t)}
+  raf=requestAnimationFrame(loop);
+}
+function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);newSim();
   SCENE.reset&&SCENE.reset();
   applyVis();setToggleUI();
   const m=SCENE.modes[i];m.enter&&m.enter(tog());
-  if(reduce){m.frame((SCENE.still||[])[i]||1.5);return}
-  m.frame(0);T0=pausedAt=performance.now();go();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;elapsed=target??(reduce?((SCENE.still||[])[i]||1.5):0);
+  m.frame(elapsed);go();
 }
 function build(){
   L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);
@@ -365,18 +422,24 @@ function build(){
   E.pk=el('g',{class:'pkl'});
   svg.setAttribute('aria-label',T(ARIA));if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile);
 }
-function rebuild(){build();enter(step)}
+function rebuild(){
+  const position=paused&&true?(elapsed):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();enter(0);
 const ctrl={
+  beats(){return activeBeats},
+  time(){return elapsed},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(SCENE.modes.length-1,i)))},
-  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf);pausedAt=performance.now()},
-  resume(){if(!paused)return;paused=false;T0+=performance.now()-pausedAt;go()},
+  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf)},
+  resume(){if(!paused)return;paused=false;go()},
   destroy(){dead=true;cancelAnimationFrame(raf);mq.removeEventListener('change',rebuild);document.removeEventListener('ss-lang',onLang);host.innerHTML='';host.classList.remove('ssa-'+ID)},
   ratio(){return L.W/L.H},
   step(){return step},
-  sim(){return {step,n:S.items.length,t:(performance.now()-T0)/1000,tog:tstate[step]}}
+  sim(){return {step,n:S.items.length,t:elapsed,tog:tstate[step]}}
 };
 host.__anim=ctrl;
 return ctrl;

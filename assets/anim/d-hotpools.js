@@ -15,6 +15,39 @@ var EN={"客户端":"Client","同一个目录":"One directory","闪存池":"Flas
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 function T(s){return lang()==='en'&&EN[s]!==undefined?EN[s]:s}
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function currentBeats(){
+  switch(step){
+    case 1: {
+      return {T:9.5,list:[
+        {s:0,t:0.25,label:lang()==='en'?"New files are ready to write":"新文件准备写入"},
+        {s:0.3,t:9.0,label:lang()==='en'?"New files land in the flash pool":"新文件落入闪存池"},
+      ]};
+    }
+    case 2: {
+      return {T:9.5,list:[
+        {s:0,t:0.5,label:lang()==='en'?"The original remains on flash":"闪存原件保留"},
+        {s:0.6,t:9.0,label:lang()==='en'?"A disk mirror is built in the background":"后台建立硬盘镜像"},
+      ]};
+    }
+    case 6: {
+      return {T:10,list:[
+        {s:0,t:0.3,label:lang()==='en'?"Flash is near the overflow threshold":"闪存接近溢出阈值"},
+        {s:0.4,t:9.1,label:lang()==='en'?"New writes go directly to the disk pool":"新写入直接进入硬盘池"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 const NS='http://www.w3.org/2000/svg';
 host.classList.add('an-d-hotpools');host.innerHTML='';
@@ -221,21 +254,34 @@ function applyVis(){
   E.mir.style.opacity=step===4?0.25:1;
 }
 const NSTEP=7;
-let raf=0,last=0,paused=!!opts.paused,dead=false;
-function loop(now){const dt=Math.max(0,Math.min(0.05,(now-last)/1000||0));last=now;tick(dt);render();raf=requestAnimationFrame(loop)}
-function startLoop(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+let raf=0,paused=!!opts.paused,dead=false;
+function loop(now){
+  const dt=advancePlayback(now,S.t);
+  if(dt>0){tick(dt);render();}
+  raf=requestAnimationFrame(loop);
+}
+function startLoop(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);clear();newSim();applyVis();MODES[i].setup();
   S.gv=cnt(S.F)/L.fs.length;
-  if(reduce){const lim=[0.5,6,6.5,8,1.5,12,5][i];for(let t=0;t<lim;t+=1/60)tick(1/60);render();return}
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;
+  const limit=target??(reduce?([0.5,6,6.5,8,1.5,12,5][i]):0);
+  for(let t=0;t<limit;){const dt=Math.min(1/60,limit-t);tick(dt);t+=dt}
   render();startLoop();
 }
 function setup(){L=layout(mq.matches);build();svg.setAttribute('aria-label',T('闪存池和硬盘池在同一个目录里：新写入先落闪存，后台建硬盘副本、清理闪存，冷文件变热后回到闪存'));if(opts.onLayout)opts.onLayout(L.W/L.H,L.m)}
-function rebuild(){setup();enter(step)}
+function rebuild(){
+  const position=paused&&true?(S.t):undefined,beat=settledIndex(position);
+  setup();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 setup();
 const ctrl={
+  beats(){return activeBeats},
+  time(){return S.t},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(NSTEP-1,i)))},
   pause(){paused=true;cancelAnimationFrame(raf)},
   resume(){if(!paused)return;paused=false;startLoop()},

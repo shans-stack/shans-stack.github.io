@@ -51,7 +51,18 @@
     ],
   };
 
+  const playbackCues = [
+    [{"s":0.45,"t":1.375,"label":["应用客户端 → 云上 WEKA 集群","Application client → Cloud WEKA cluster"]},{"s":1.4,"t":2.34,"label":["云上 WEKA 集群 → 本地 SSD","Cloud WEKA cluster → Local SSDs"]}],
+    [{"s":0.4,"t":1.6,"label":["应用 → SSD 层","Application → SSD tier"]},{"s":2.2,"t":3.4,"label":["SSD 层 → 对象桶","SSD tier → Object bucket"]},{"s":3.45,"t":3.75,"label":["缓存可释放","Cache can be released"]}],
+    [{"s":0.45,"t":1.375,"label":["Terraform 配置 → Google Cloud","Terraform config → Google Cloud"]},{"s":1.4,"t":2.34,"label":["Google Cloud → WEKA 集群","Google Cloud → WEKA cluster"]}],
+    [{"s":0.45,"t":1.375,"label":["OCI 基础设施 → WEKA 后端","OCI infrastructure → WEKA backend"]},{"s":1.4,"t":2.34,"label":["WEKA 后端 → 客户端","WEKA backend → Clients"]}],
+    [{"s":0.5,"t":1.7,"label":["源 WEKA 集群 → 对象桶","Source cluster → Object bucket"]},{"s":1.9,"t":3.1,"label":["对象桶 → 目标集群","Object bucket → Destination cluster"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const arrow = id + '-arrow-' + ++serial;
@@ -143,24 +154,33 @@
     }
 
     function draw(time) {
-      const end = reduced.matches;
+      const end = (reduced.matches && !manualFrame);
       for (const [layer, begin, finish] of layers) {
         layer.style.opacity = end ? Number(finish === Infinity) : (begin ? Math.min(1, Math.max(0, (time - begin) / .26)) : 1) *
           Math.min(1, Math.max(0, (finish - time) / .26));
       }
       for (const {path, packet, length, start} of packets) {
         const progress = (time - start) / .9;
-        const show = !end && progress >= 0 && progress <= 1;
+        const show = !end && progress >= 0 && progress <= 1.14;
         packet.style.opacity = show ? 1 : 0;
         if (show) {
-          const {x, y} = path.getPointAtLength(length * progress);
+          const {x, y} = path.getPointAtLength(length * Math.min(1, progress));
           packet.setAttribute('transform', 'translate(' + x + ' ' + y + ')');
         }
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: 6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, (now - last) / 1000);
+      elapsed += advancePlayback(Math.max(0, (now - last) / 1000));
       last = now;
       const time = elapsed % 6;
       svg.style.opacity = Math.min(1, (6 - time) / .3, .55 + time / .3);
@@ -172,7 +192,7 @@
     function restart() {
       stop();
       build();
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       svg.style.opacity = 1;
       draw(0);
       if (!paused && !reduced.matches) {
@@ -186,6 +206,20 @@
     document.addEventListener('ss-lang', restart);
     restart();
     const controller = {
+      time() { return elapsed % 6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (6);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { svg.style.opacity = 1; draw(elapsed % 6); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { index = Math.max(0, Math.min(scenes.length - 1, i)); restart(); },
       pause() { paused = true; stop(); },
       resume() {

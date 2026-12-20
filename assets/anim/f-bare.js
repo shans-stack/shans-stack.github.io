@@ -59,7 +59,18 @@
     return xs.map((x, i) => [x, mobile ? 77 + 108 * i : 140, mobile ? 254 : 242]);
   }
 
+  const playbackCues = [
+    [{"s":0.2,"t":1.08,"label":["物理服务器 → 带外管理","Physical Server → Out-of-Band Management"]},{"s":1.16,"t":2.04,"label":["带外管理 → 资产记录","Out-of-Band Management → Inventory Record"]}],
+    [{"s":0.2,"t":1.08,"label":["部署网络 → 安装环境","Provisioning Network → Installer"]},{"s":1.16,"t":2.04,"label":["安装环境 → 物理节点","Installer → Physical Node"]}],
+    [{"s":0.2,"t":1.08,"label":["节点角色 → 管理网络","Node Role → Management"]},{"s":1.16,"t":2.04,"label":["节点角色 → 运行网络","Node Role → Workload Network"]}],
+    [{"s":0.2,"t":1.53,"label":["健康检查 → 可用池、待处理","Health Check → Available Pool, Needs Attention"]}],
+    [{"s":0.2,"t":1.08,"label":["退出服务 → 复验","Out of Service → Revalidation"]},{"s":1.16,"t":2.04,"label":["复验 → 可用池","Revalidation → Available Pool"]}]
+  ];
+
   function mount(host, options = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const mobile = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const size = () => mobile.matches ? [350, 410] : [880, 300];
@@ -130,7 +141,7 @@
     }
 
     function render(time) {
-      const still = reduced.matches;
+      const still = (reduced.matches && !manualFrame);
       for (const card of cards) delete card.dataset.tone;
       for (const {path, arrow} of wires) {
         delete path.dataset.tone;
@@ -152,8 +163,17 @@
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: loop, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed = (elapsed + Math.max(0, now - last) / 1000) % loop;
+      elapsed = (elapsed + advancePlayback(Math.max(0, now - last) / 1000)) % loop;
       last = now;
       render(elapsed);
       frame = requestAnimationFrame(tick);
@@ -173,9 +193,23 @@
     }
 
     const api = {
+      time() { return elapsed % loop; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (loop);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { render(elapsed); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         current = Math.max(0, Math.min(scenes.length - 1, i));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         rebuild();
       },
       pause() {

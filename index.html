@@ -21,7 +21,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/palette.css?v=a78969f6">
 <link rel="stylesheet" href="assets/brand/brand.css?v=bf9d99d8">
-<link rel="stylesheet" href="assets/site.css?v=a8d53f6d">
+<link rel="stylesheet" href="assets/site.css?v=d4ced07c">
 <!-- 总图。地图、讲稿、知识点列表都由 data/ 生成，见 README。 -->
 </head>
 <body>
@@ -38,7 +38,12 @@
 <main class="wrap">
   <div class="hero">
     <h1 data-en="AI Infrastructure, One Stop at a Time">AI 基础设施，一站一站看懂</h1>
-    <p class="lead" id="lead"></p>
+    <form class="station-find" role="search" id="station-find">
+      <label for="station-query" data-en="Find a Station or Term">查找知识点或术语</label>
+      <div class="find-input"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+        <input type="search" id="station-query" autocomplete="off" aria-controls="station-matches" placeholder="KV Cache、RDMA、EBox"></div>
+      <div id="station-matches" class="find-matches" hidden></div>
+    </form>
   </div>
 
   <div id="map" data-map="home">
@@ -62,7 +67,7 @@
   </div>
 
   <section id="maps">
-    <div class="sh"><h2 data-en="Topic Maps">专题</h2><p data-en="One vendor or one field per map.">一张专题图讲一家厂商或一个领域。</p></div>
+    <div class="sh"><h2 data-en="Topic Maps">专题</h2></div>
     <div class="tms" id="topicmaps"></div>
   </section>
 
@@ -89,13 +94,14 @@
 </div></footer>
 
 <script src="data/lines.js?v=ea549bad"></script>
-<script src="data/stations.js?v=bd950853"></script>
+<script src="data/stations.js?v=9db22ed9"></script>
 <script src="data/maps.js?v=3919b7c0"></script>
 <script src="data/talks.js?v=de2cda57"></script>
 <script src="data/vendors.js?v=ed1fff55"></script>
-<script src="assets/core.js?v=6073ae82"></script>
-<script src="assets/metro.js?v=50abb0f3"></script>
+<script src="assets/core.js?v=c6bd7787"></script>
+<script src="assets/metro.js?v=017a6466"></script>
 <script src="assets/mapview.js?v=9b56a79d"></script>
-<script src="assets/home.js?v=11e149f3"></script>
+<script src="data/terms.js?v=de614d2c"></script>
+<script src="assets/home.js?v=b1caaabe"></script>
 </body>
 </html>

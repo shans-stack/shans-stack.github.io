@@ -41,7 +41,18 @@
     return {width, height, boxes: positions.map(([x,y], i) => ({x,y,w:widths[i],h}))};
   }
 
+  const playbackCues = [
+    [{"s":0,"t":1.04,"label":["NFS 客户端 → NFS 容器、SMB 客户端 → SMB 容器","NFS Client → NFS Container · SMB Client → SMB Container"]},{"s":1.1,"t":2.48,"label":["NFS 容器、SMB 容器 → 文件系统","NFS Container, SMB Container → Filesystem"]}],
+    [{"s":0,"t":1.04,"label":["NFS 客户端 → NFS 容器","NFS Client → NFS Container"]},{"s":1.4,"t":2.44,"label":["NFS 容器 → NFS 导出","NFS Container → NFS Export"]}],
+    [{"s":0,"t":0.8,"label":["SMB 客户端 → SMB-W","SMB Client → SMB-W"]},{"s":0.8,"t":1.4,"label":["SMB-W → Active Directory","SMB-W → Active Directory"]},{"s":1.4,"t":2.04,"label":["Active Directory → SMB-W","Active Directory → SMB-W"]},{"s":2.1,"t":3.19,"label":["SMB-W → SMB 共享","SMB-W → SMB Share"]}],
+    [{"s":0,"t":0.89,"label":["现有后端服务器、专用服务器 → 协议容器","Backend Server, Dedicated Server → Protocol Container"]},{"s":0.95,"t":2.44,"label":["协议容器 → 文件系统","Protocol Container → Filesystem"]}],
+    [{"s":0,"t":2.16,"label":["同一文件 → NFS 容器、同一文件 → SMB 容器、NFS 容器 → NFS 客户端、SMB 容器 → SMB 客户端","One File → NFS Container · One File → SMB Container · NFS Container → NFS Client · SMB Container → SMB Client"]}]
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const ns = 'http://www.w3.org/2000/svg';
     const mq = matchMedia('(max-width: 640px)');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -89,12 +100,13 @@
     function render(time) {
       routes.forEach(({trace, arrow, packet, length, start, end}) => {
         const active = start <= time && time < end;
-        const done = time >= end && (!alternatives || motion.matches || time < end+.35);
+        const done = time >= end && (!alternatives || (motion.matches && !manualFrame) || time < end+.35);
         trace.classList.toggle(cls('done'), done || active);
         arrow.classList.toggle(cls('done'), done || active);
-        packet.style.opacity = active ? 1 : 0;
-        if (active) {
-          const p = trace.getPointAtLength(length * (time-start)/(end-start));
+        const landed = time >= end && time <= end + .12;
+        packet.style.opacity = active || landed ? 1 : 0;
+        if (active || landed) {
+          const p = trace.getPointAtLength(length * Math.min(1, (time-start)/(end-start)));
           packet.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ')');
         }
       });
@@ -114,8 +126,17 @@
       });
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: period, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function loop(now) {
-      elapsed += Math.min(.08, Math.max(0, (now-last)/1000));
+      elapsed += advancePlayback(Math.min(.08, Math.max(0, (now-last)/1000)));
       last = now;
       render(elapsed % period);
       raf = requestAnimationFrame(loop);
@@ -173,7 +194,7 @@
       ]));
       el('text', {x:w/2,y:h-19,class:cls('note')}).textContent = note;
       period = scene.period || Math.max(...routes.map(route => route.end)) + 1.15;
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       render(motion.matches ? period-.1 : 0);
       if (opts.onLayout) opts.onLayout(width/height, mobile);
       start();
@@ -183,6 +204,20 @@
     motion.addEventListener('change', build);
     document.addEventListener('ss-lang', build);
     const ctrl = {
+      time() { return elapsed % period; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (period);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { render(elapsed % period); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { step = Math.max(0, Math.min(scenes.length-1, i)); build(); },
       pause() { paused = true; cancelAnimationFrame(raf); },
       resume() { if (paused) { paused = false; start(); } },

@@ -51,7 +51,18 @@
     }
   ];
 
+  const playbackCues = [
+    [{"s":0.2,"t":1.36,"label":["Quantum A → UFM","Quantum A → UFM"]},{"s":1.7,"t":2.86,"label":["Quantum B → UFM","Quantum B → UFM"]}],
+    [{"s":0.2,"t":1.36,"label":["UFM → Quantum","UFM → Quantum"]},{"s":1.65,"t":2.81,"label":["主机 A → Quantum","Host A → Quantum"]},{"s":3.1,"t":4.26,"label":["Quantum → 主机 B","Quantum → Host B"]}],
+    [{"s":0.2,"t":2.41,"label":["端口状态、端口计数 → UFM","Port State, Port Counters → UFM"]}],
+    [{"s":0.2,"t":1.36,"label":["端口 A → UFM","Port A → UFM"]}],
+    [{"s":0.25,"t":0.89,"label":["查看 UFM Telemetry 的遥测与校验","Highlight UFM Telemetry and Validation"]},{"s":1.1,"t":1.74,"label":["查看 UFM Enterprise 的网络管理","Highlight UFM Enterprise Fabric Management"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia("(max-width: 640px)");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -111,7 +122,9 @@
         const progress = (time - start) / duration;
         const at = path.getPointAtLength(length * Math.min(1, Math.max(0, progress)));
         block.setAttribute("transform", "translate(" + at.x + " " + at.y + ")");
-        block.style.opacity = still ? 0 : Math.max(0, Math.min(1, progress * 10, (1 - progress) * 10));
+        const landed = time >= start + duration && time <= start + duration + .12;
+        block.style.opacity = still ? 0 : landed ? .85 : Math.max(0, Math.min(1, progress * 10, (1 - progress) * 10));
+        path.style.strokeWidth = !still && landed ? "3" : "";
         if (still || (progress >= 1 && progress < 2)) destination.classList.add(id + "-active");
       });
     }
@@ -154,11 +167,20 @@
 
     function paint() {
       boxes.forEach(box => box.classList.remove(id + "-active"));
-      for (const effect of effects) effect(elapsed % 5.6, reduced.matches);
+      for (const effect of effects) effect(elapsed % 5.6, (reduced.matches && !manualFrame));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: 5.6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
-      elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      elapsed += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
       last = now;
       paint();
       raf = requestAnimationFrame(tick);
@@ -189,9 +211,23 @@
     layout();
 
     const controls = {
+      time() { return elapsed % 5.6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.6);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(step) {
         index = Math.max(0, Math.min(scenes.length - 1, step));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         draw();
         start();
       },

@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="../../assets/brand/brand.css?v=bf9d99d8">
 <link rel="stylesheet" href="../../assets/anim/v-classic.css?v=5bdd6016">
 <script>window.SS_ROOT='../../';</script>
-<link rel="stylesheet" href="../../assets/topic.css?v=402bf34c">
+<link rel="stylesheet" href="../../assets/topic.css?v=7e91aceb">
 </head>
 <body>
 <script src="../../assets/symbols.js?v=01f317a9"></script>
@@ -55,14 +55,17 @@
 
   <div class="doc"><article id="art"></article></div>
 
-  <div class="rel">
-    <div><h3 data-en="Read First">先看</h3><ul id="relprev"></ul></div>
-    <div><h3 data-en="Read Next">接着看</h3><ul id="relnext"></ul></div>
-    <div class="src"><h3 data-en="Sources">出处</h3><ul>
+  <section class="source-section" aria-labelledby="sources-title">
+    <div class="src"><h2 id="sources-title" data-en="Sources">出处</h2><ul>
       <li data-en="VAST Data, VAST AI Operating System white paper (April 2026): Variations on DASE; Extending Resilience Beyond the DBox; Maintaining Availability through DBox Failures with DBox-HA.">VAST Data，《VAST AI Operating System》白皮书（2026-04 版）：Variations on DASE、Extending Resilience Beyond the DBox、Maintaining Availability through DBox Failures with DBox-HA 章节。</li>
       <li data-en="VAST Data documentation (docs.vastdata.com, version 5.5): DBox High Availability (updated 28 October 2026).">VAST Data 官方文档（docs.vastdata.com，5.5 版）：DBox High Availability（更新于 2026-10-28）。</li>
       <li data-en="Animations are schematic. The number of DBoxes, drives per DBox and stripe pieces shown are not real configurations, and no measured numbers are shown.">动画为示意，画面中的 DBox 台数、每台盘数和条带块数不代表实际配置，也不代表实测数字。</li>
     </ul></div>
+  </section>
+
+  <div class="rel">
+    <div><h3 data-en="Background">相关基础</h3><ul id="relprev"></ul></div>
+    <div><h3 data-en="Further Reading">延伸阅读</h3><ul id="relnext"></ul></div>
   </div>
 </main>
 
@@ -83,12 +86,12 @@
 </div></footer>
 
 <script src="../../data/lines.js?v=ea549bad"></script>
-<script src="../../data/stations.js?v=bd950853"></script>
+<script src="../../data/stations.js?v=9db22ed9"></script>
 <script src="../../data/maps.js?v=3919b7c0"></script>
 <script src="../../data/talks.js?v=de2cda57"></script>
 <script src="../../data/vendors.js?v=ed1fff55"></script>
-<script src="../../assets/core.js?v=6073ae82"></script>
-<script src="../../assets/anim/v-classic.js?v=ec294e9a"></script>
+<script src="../../assets/core.js?v=c6bd7787"></script>
+<script src="../../assets/anim/v-classic.js?v=599476cf"></script>
 <script>
 window.SS_TOPIC_CFG={
  "anim": "v-classic",
@@ -217,7 +220,7 @@ window.SS_TOPIC_CFG={
  ]
 };
 </script>
-<script src="../../assets/topic.js?v=c628a714"></script>
+<script src="../../assets/topic.js?v=83d3dec0"></script>
 <script>
 document.addEventListener('ss-lang', function () {
   document.title = document.querySelector('h1').textContent + " · Shan's Stack";

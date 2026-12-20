@@ -14,6 +14,56 @@ function lang(){return window.SS_LANG==='en'?'en':'zh'}
 function T(s){return lang()==='en'&&EN[s]!==undefined?EN[s]:s}
 function Z(zh,en){return lang()==='en'?en:zh}
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function exaDur(path){return plen(path)/(L.m?280:320)}
+function parallelReadEnd(){
+  return Math.max(...Array.from({length:4},(_,j)=>{
+    const path=L.r.oss(0,j),start=P(C(L.oss[j]).x,L.oss[j].y+60);
+    return .5+.12*j+exaDur(path)+exaDur(cat([start],rev(path),[L.r.hold(0)]));
+  }));
+}
+function parallelReadPeriod(){return Math.max(6.6,parallelReadEnd()+1.25)}
+function currentBeats(){
+  switch(step){
+    case 1: {
+      return {T:0,list:[
+        {s:.5,t:2.2,label:lang()==='en'?"File pieces appear on the data servers":"文件分片在数据服务器上就位"},
+      ]};
+    }
+    case 2: {
+      return {T:6.2,list:[
+        {s:.3,t:.95+exaDur(L.r.mds(0))+exaDur(cat(rev(L.r.mds(0)),[L.r.hold(0)])),label:lang()==='en'?"The metadata server returns the file layout":"元数据服务器返回文件布局"},
+      ]};
+    }
+    case 3: {
+      return {T:parallelReadPeriod(),list:[
+        {s:.2,t:parallelReadEnd()+.06,label:lang()==='en'?"Parallel requests return file pieces":"并行数据请求带回文件分片"},
+      ]};
+    }
+    case 5: {
+      return {T:6.4,list:[
+        {s:.4,t:Math.max(...Array.from({length:tog?5:4},(_,j)=>.45+.18*j+exaDur(cat([L.r.hold(0)],L.r.oss(0,j),[P(C(L.oss[j]).x,L.oss[j].y+28)])))),label:lang()==='en'?"File B lands on the selected data targets":"文件 B 写入所选数据目标"},
+      ]};
+    }
+    case 6: {
+      return {T:0,list:[
+        {s:.3,t:.65,label:lang()==='en'?"Reveal the file system layer":"文件系统层出现"},
+        {s:.6,t:.95,label:lang()==='en'?"Reveal the storage feature layer":"存储功能层出现"},
+        {s:.9,t:1.25,label:lang()==='en'?"Reveal the hardware layer":"硬件层出现"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 /* ---------- 公共小工具：画布、数据块、沿线移动 ---------- */
 const NS='http://www.w3.org/2000/svg';
@@ -243,7 +293,7 @@ function modes(){
       if(p===2)put('lay',L.r.hold(0),{k:'lay',a:1-fade(tc,5.7,6.1)});
       setCls(E.cl[0],p===2&&tc<5.7?'blk ok':'blk')}},
   /* 4：几台数据服务器一起送，元数据服务器不参与 */
-  3:{still:2.6,frame(t){const tc=t%6.6;showA(1);put('lay',L.r.hold(0),{k:'lay'});
+  3:{still:2.6,frame(t){const period=parallelReadPeriod(),tc=t%period;showA(1);put('lay',L.r.hold(0),{k:'lay'});
       let got=0;
       for(let j=0;j<4;j++){const go=L.r.oss(0,j),d=dur(go),t0=0.2+0.12*j;
         run('q'+j,go,t0,d,tc,{k:'req'});
@@ -251,7 +301,7 @@ function modes(){
         const back=cat([pieceA(j)],rev(go),[L.r.hold(0)]),db=dur(back);
         const p=run('c'+j,back,ta+0.3,db,tc,{lab:'A'+(j+1)});
         if(p===2){got++;if(tc<ta+0.3+db+0.35)put('c'+j,L.r.hold(0),{lab:'A'+(j+1),a:1-fade(tc,ta+0.3+db,ta+0.3+db+0.35)})}}
-      setCls(E.cl[0],got===4&&tc<6.2?'blk ok':'blk')}},
+      setCls(E.cl[0],got===4&&tc<period-.4?'blk ok':'blk')}},
   /* 5：一台对四台，同时跑 */
   4:{still:6.5,frame(t){const R=L.race,C5=9,tc=t%C5,Ts=0.5,speed=L.m?300:330;
       const fa=tc>8.6?(C5-tc)/0.4:tc<0.4?tc/0.4:1;
@@ -285,25 +335,39 @@ function applyVis(){
   const tg=TG[step];tgl.hidden=!tg;if(tg){const s=T(tg[tog?1:0]);tgl.textContent=s;tgl.setAttribute('aria-label',s.replace(/^[⇄＋−] ?/,''))}
   if(L.btn){tgl.style.left=(L.btn.x/L.W*100)+'%';tgl.style.top=(L.btn.y/L.H*100)+'%'}
 }
-let raf=0,last=0,paused=!!opts.paused,dead=false;
+let raf=0,paused=!!opts.paused,dead=false;
 function frame(dt){T0+=dt;TT+=dt;const m=MODES[step];m.frame&&m.frame(T0,dt,TT);sweep()}
-function loop(now){const dt=Math.max(0,Math.min(0.05,(now-last)/1000||0));last=now;frame(dt);raf=requestAnimationFrame(loop)}
-function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
-  step=i;cancelAnimationFrame(raf);clearPool();T0=0;TT=0;tog=false;
+function loop(now){
+  const dt=advancePlayback(now,step===5?TT:T0);
+  if(dt>0){frame(dt);}
+  raf=requestAnimationFrame(loop);
+}
+function go(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
+  const previousStep=step;step=i;cancelAnimationFrame(raf);clearPool();T0=0;TT=0;if(target===undefined&&i!==previousStep)tog=false;
   applyVis();reset();(E.fits||[]).forEach(a=>fit(a[0],a[1]));
   const m=MODES[i];m.enter&&m.enter();
-  if(reduce){const lim=m.still==null?3:m.still;for(let t=0;t<lim;t+=1/30)frame(1/30);return}
-  frame(0);go();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;
+  const limit=target??(reduce?(m.still==null?3:m.still):0);
+  frame(0);
+  for(let t=0;t<limit;){const dt=Math.min(1/30,limit-t);frame(dt);t+=dt}
+  go();
 }
-tgl.addEventListener('click',()=>{tog=!tog;TT=0;const m=MODES[step];m.toggle&&m.toggle(tog);applyVis();if(reduce){const lim=m.still==null?3:m.still;clearPool();for(let t=0;t<lim;t+=1/30)frame(1/30)}});
+tgl.addEventListener('click',()=>{tog=!tog;TT=0;const m=MODES[step];m.toggle&&m.toggle(tog);applyVis();resetPlayback();if(reduce){const lim=m.still==null?3:m.still;clearPool();for(let t=0;t<lim;t+=1/30)frame(1/30)}});
 function label(){svg.setAttribute('aria-label',T(ARIA))}
 function setup(){L=layout(mq.matches);svg.innerHTML='';E={};POOL.clear();SEEN=new Set();svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);build();E.pk=el('g',{});MODES=modes();label();if(opts.onLayout)opts.onLayout(L.W/L.H,L.m)}
-function rebuild(){setup();enter(step)}
+function rebuild(){
+  const position=paused&&true?(step===5?TT:T0):undefined,beat=settledIndex(position);
+  setup();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 setup();
 const ctrl={
+  beats(){return activeBeats},
+  time(){return step===5?TT:T0},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(7-1,i)))},
   pause(){paused=true;cancelAnimationFrame(raf)},
   resume(){if(!paused)return;paused=false;go()},

@@ -82,7 +82,20 @@
   const cycle = 4200;
   const bilingual = pair => pair[window.SS_LANG === 'en' ? 1 : 0];
 
+  const playbackCues = [
+    [{"s":0,"t":0.86,"label":["数据网卡 → DPDK 队列、管理网卡 → Linux 网络栈","Data NIC → DPDK queues · Mgmt NIC → Linux networking"]},{"s":0.86,"t":1.76,"label":["DPDK 队列 → WEKA 前端、Linux 网络栈 → 管理服务","DPDK queues → Frontend · Linux networking → Management"]}],
+    [{"s":0,"t":2.02,"label":["WEKA 客户端 → 共享核心、WEKA 客户端 → 独占核心、应用任务 → 应用核心、应用任务 → 共享核心","WEKA client → Shared core · WEKA client → Dedicated core · App task → App core · App task → Shared core"]}],
+    [{"s":0,"t":2.54,"label":["网卡接收队列 → 轮询线程 → 用户态处理","NIC RX queue → Polling thread → User-space I/O"]}],
+    [{"s":0,"t":1.49,"label":["队列 A → 用户态核心、队列 B → 处理线程 B","Queue A → User-space cores · Queue B → Worker B"]}],
+    [{"s":0,"t":1.52,"label":["网卡 → DPDK 前端","NIC → DPDK frontend"]},{"s":1.52,"t":2.39,"label":["DPDK 前端 → 共享核心","DPDK frontend → Shared core"]},{"s":2.49,"t":3.36,"label":["应用任务 → 共享核心","App task → Shared core"]}],
+    [{"s":0,"t":1.39,"label":["DPDK、Linux 网络栈 → 经 UDP 发包","DPDK, Linux networking → UDP on wire"]}],
+    [{"s":0,"t":1.39,"label":["Pod 任务 → 可调度核心","Pod work → Pod cores"]}]
+  ];
+
   function mount(host, {paused = false, onLayout} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(NS, 'svg');
@@ -215,22 +228,32 @@
         const {packet,path,length,start,duration,repeat,direction,open,pos} = flow;
         const local = t-start;
         const progress = (repeat && local >= 0 ? local % repeat : local) / duration;
-        const fraction = reduce.matches ? 0.82 - pos*0.14 : progress;
-        const visible = reduce.matches || (fraction >= 0 && fraction <= 1);
+        const fraction = (reduce.matches && !manualFrame) ? 0.82 - pos*0.14 : progress;
+        const landed = !repeat && local >= duration && local <= duration + 120;
+        const visible = (reduce.matches && !manualFrame) || (fraction >= 0 && (fraction <= 1 || landed));
         packet.style.visibility = visible ? 'visible' : 'hidden';
         if (!visible) continue;
-        const at = path.getPointAtLength((direction === 1 ? fraction : 1-fraction)*length);
+        const at = path.getPointAtLength((direction === 1 ? Math.min(1, fraction) : Math.max(0, 1-fraction))*length);
         packet.setAttribute('transform', `translate(${at.x} ${at.y})`);
-        packet.style.opacity = reduce.matches ? 1 :
-          Math.min(1, fraction*12, (1-fraction)*(open ? 8 : 13));
+        packet.style.opacity = (reduce.matches && !manualFrame) ? 1 :
+          landed ? .85 : Math.min(1, fraction*12, (1-fraction)*(open ? 8 : 13));
       }
       for (const {group,reveal} of reveals) {
-        group.style.opacity = reduce.matches ? 1 : Math.max(.32, Math.min(1, (t-reveal)/220));
+        group.style.opacity = (reduce.matches && !manualFrame) ? 1 : Math.max(.32, Math.min(1, (t-reveal)/220));
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: cycle / 1000, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, now-previous);
+      elapsed += advancePlayback(Math.max(0, now-previous));
       previous = now;
       render(elapsed % cycle);
       frame = requestAnimationFrame(tick);
@@ -245,7 +268,7 @@
 
     function show(index) {
       step = Math.max(0, Math.min(scenes.length-1,index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       rebuild();
       run();
     }
@@ -262,6 +285,20 @@
     run();
 
     const control = {
+      time() { return (elapsed / 1000) % (cycle / 1000); },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (seconds % (cycle / 1000)) * 1000;
+        beatClock.reset();
+        previous = performance.now();
+        manualFrame = true;
+        try { render(elapsed % cycle); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { paused = false; run(); },

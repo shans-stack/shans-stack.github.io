@@ -81,12 +81,32 @@
       block([x, y], tone);
     }
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 6;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[index];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const track of tracks) track(time);
     }
 
     function animate(now) {
-      if (last !== null) elapsed += Math.max(0, Math.min(.05, (now - last) / 1000));
+      if (last !== null) elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.max(0, Math.min(.05, (now - last) / 1000)), settled);
       last = now;
       paint(elapsed % 6);
       frame = requestAnimationFrame(animate);
@@ -104,7 +124,7 @@
 
     function build() {
       const mobile = narrow.matches;
-      const reduced = motion.matches;
+      const reduced = motion.matches && !beatScenes[index];
       width = mobile ? 360 : 900;
       height = mobile ? 520 : 360;
       svg.replaceChildren();
@@ -121,6 +141,8 @@
         queue(center, options) { return queue(center, options, tracks, block); }});
       text([width / 2, height - 22], '示意，不代表实测数字', 'note');
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(0);
       play();
       onLayout?.(width / height, mobile);
@@ -139,6 +161,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return index; }
     };
     narrow.addEventListener('change', build);
@@ -229,6 +255,20 @@
       box(p(376, 237, 115, 366), 'NIC B', 118);
       box(p(626, 237, 261, 366), 'NIC B', 118);
     }]
+  ];
+
+  const beatScenes = [
+    [
+      [0,3.232, "服务器经叶交换机互相传输", "Servers exchange traffic through the leaf switch"]
+    ],
+    [
+      [0,3.832, "报文经脊交换机到达另一台叶交换机", "Packets cross the spine to the destination leaf"]
+    ],
+    [
+      [0.14,5.132, "不同流沿等价路径到达目的端", "Different flows reach their destinations on equal-cost paths"]
+    ],
+    null,
+    null
   ];
 
   window.SSAnim = window.SSAnim || {};

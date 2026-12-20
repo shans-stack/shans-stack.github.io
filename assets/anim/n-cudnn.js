@@ -17,6 +17,27 @@
     const svg = svgElement(host, 'svg', { class: id + '-scene', role: 'img' });
     let step = 0, raf = 0, elapsed = 0, last = 0, width, height, motion;
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 4.9;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      svg.querySelectorAll('.' + id + '-ready').forEach(el => el.classList.remove(id + '-ready'));
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const { path, token, length, target, start, duration } of motion) {
         const progress = (time - start) / duration;
@@ -30,7 +51,7 @@
     function tick(now) {
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
       last = now;
-      elapsed += dt;
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, dt), settled);
       const cycle = 4.9;
       if (elapsed >= cycle) {
         elapsed %= cycle;
@@ -123,6 +144,8 @@
       label(svg, width / 2, height - 19, '示意，不代表实测数字|Schematic, not measured', 'detail');
       if (onLayout) onLayout(width / height, mobile);
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(reduced.matches ? 4.5 : 0);
       run();
     }
@@ -145,6 +168,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return step; }
     };
     host.__anim = control;
@@ -224,6 +251,32 @@
         connect('plan', 'output', { start: 1.58 });
       }
     }
+  ];
+
+  const beatScenes = [
+    [
+      [0.34,1.11, "框架调用算子库", "The framework calls the operation library"],
+      [1.12,2.012, "GPU 接收并运行算子", "The GPU receives and runs the operation"]
+    ],
+    [
+      [0.3,1.06, "输入张量交给卷积", "The input tensor enters convolution"],
+      [1.08,1.84, "卷积输出加上偏置", "Bias is added to the convolution output"],
+      [1.86,2.752, "ReLU 截断负值", "ReLU clips negative values"]
+    ],
+    [
+      [0.3,1.06, "用算子图查询引擎配置", "The operation graph is used to query engine configurations"],
+      [1.08,1.86, "引擎留下受支持的配置", "A supported engine configuration is selected"],
+      [1.88,2.792, "受支持的配置生成执行计划", "The supported configuration becomes an execution plan"]
+    ],
+    [
+      [0.34,1.11, "输入进入融合内核", "The input enters the fused kernel"],
+      [1.12,2, "内核就地消费中间结果", "The kernel consumes intermediate results internally"],
+      [2.02,2.972, "内核写出输出张量", "The kernel writes the output tensor"]
+    ],
+    [
+      [0.24,1.48, "输入缓冲区与计划绑定到执行", "Input buffers and the plan are bound for execution"],
+      [1.5,2.472, "GPU 执行计划并写出张量", "The GPU executes the plan and writes the tensor"]
+    ]
   ];
 
   window.SSAnim = window.SSAnim || {};

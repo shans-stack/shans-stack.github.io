@@ -2,7 +2,17 @@
   const id = 'b-elbencho';
   const ns = 'http://www.w3.org/2000/svg';
 
+  const playbackCues = [
+    [{"s":0.18,"t":0.94,"label":["文件系统 → 文件路径、块设备 → 块地址","File System → File Path · Block Device → Block Address"]},{"s":2.02,"t":2.78,"label":["S3 接口 → 存储桶中的对象","S3 Interface → Bucket Objects"]}],
+    [{"s":0.18,"t":0.94,"label":["协调端 → 负载端 A、负载端 B","Coordinator → Client A, Client B"]},{"s":1.1,"t":1.86,"label":["负载端 A、负载端 B → 存储目标","Client A, Client B → Storage Target"]}],
+    [{"s":0.18,"t":0.94,"label":["线程数 → 请求调度、I/O 大小 → 访问粒度","Thread Count → Scheduling · I/O Size → Transfer"]},{"s":1.1,"t":1.86,"label":["请求调度、访问粒度 → 工作负载","Request, Transfer → Workload"]}],
+    [{"s":0.18,"t":0.94,"label":["已完成的 I/O → 字节与操作数、单次耗时","Completed I/O → Bytes and Ops, Request Times"]},{"s":1.1,"t":1.86,"label":["字节与操作数 → 带宽与 IOPS、单次耗时 → 延迟分布","Bytes and Ops → Bandwidth, IOPS · Request Times → Latency"]}],
+    [{"s":0.18,"t":0.94,"label":["客户端 → 网络与协议","Clients → Protocol"]},{"s":1.1,"t":1.86,"label":["网络与协议 → 存储目标","Network and → Storage Target"]}]
+  ];
+
   function mount(host, { onLayout, paused = false } = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(ns, 'svg');
@@ -127,8 +137,17 @@
     function paint(t) { updates.forEach(update => update(t)); }
     function stop() { cancelAnimationFrame(frame); frame = 0; }
 
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: duration / 1000, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
-      elapsed = Math.min(duration, elapsed + Math.max(0, now - last));
+      elapsed = Math.min(duration, elapsed + advancePlayback(Math.max(0, now - last)));
       last = now;
       paint(elapsed / 1000);
       frame = elapsed < duration ? requestAnimationFrame(tick) : 0;
@@ -143,7 +162,7 @@
     function show(index) {
       stop();
       current = Math.max(0, Math.min(scenes.length - 1, index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       updates = [];
       labels = [];
       svg.replaceChildren();
@@ -170,6 +189,19 @@
     layout();
 
     const controller = {
+      time() { return elapsed / 1000; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (Math.min(seconds, duration / 1000)) * 1000;
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed / 1000);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() { paused = true; stop(); },
       resume() { paused = false; start(); },

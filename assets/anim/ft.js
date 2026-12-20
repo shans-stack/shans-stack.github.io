@@ -146,7 +146,18 @@ function lora({ mobile, card, label, box, wire, travel, note, reveal }) {
 const duration = 5.4;
 const clamp = n => Math.min(1, Math.max(0, n));
 
+const playbackCues = [
+  [{"s":0.45,"t":1.29,"label":["用当前文本预测下一个 Token","Predict the Next Token from the Current Text"]},{"s":2,"t":2.84,"label":["用语料里的下一个 Token 核对预测","Check the Prediction Against the Corpus Target"]}],
+  [{"s":1.6,"t":2.79,"label":["更新后权重领域模型","Updated weightsDomain model"]}],
+  [{"s":1.5,"t":2.74,"label":["比较模型预测与训练目标","Compare the Model Output with the Training Target"]}],
+  [{"s":1.6,"t":2.79,"label":["偏好目标相对提高 A 的倾向","Preference objectiveFavor A relative to B"]}],
+  [{"s":1.6,"t":2.79,"label":["∇W₃ → W₁","∇W₃ → W₁"]}],
+  [{"s":0.45,"t":3.06,"label":["x → 基础权重、x → 适配器、W · 冻结 → Wx + BAx、BA · 可更新 → Wx + BAx","x → Base weights · x → Adapter · Base weights → Wx + BAx · BA · trainable → Wx + BAx"]},{"s":3.15,"t":4.09,"label":["Wx + BAx → BA · 可更新","Wx + BAx → BA · trainable"]}]
+];
+
 function mount(host, { onLayout, paused = false } = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const narrow = matchMedia('(max-width: 640px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -214,7 +225,8 @@ function mount(host, { onLayout, paused = false } = {}) {
       const progress = clamp((t - start) / (end - start));
       const { x, y } = path.getPointAtLength(length * progress);
       dot.setAttribute('transform', `translate(${x} ${y})`);
-      dot.style.opacity = Math.min(clamp((t - start) / 0.12), clamp((end - t) / 0.16));
+      const landed = t >= end && t <= end + .12;
+      dot.style.opacity = landed ? .85 : Math.min(clamp((t - start) / 0.12), clamp((end - t) / 0.16));
     });
   }
   function route(from, to, w = mobile ? 322 : 272) {
@@ -253,12 +265,21 @@ function mount(host, { onLayout, paused = false } = {}) {
     draws = [];
     SCENES[step][1]({ card, box, label, wire, travel, reveal, flow, note, update: callback => draws.push(callback), mobile });
     label(width / 2, height - 13, '示意，不代表实测数字', 'muted');
-    time = reduced.matches ? 4.6 : 0;
+    (time = reduced.matches ? 4.6 : 0, beatClock.reset());
     draws.forEach(update => update(time));
     run();
   }
+  function playbackSpec() {
+    const list = playbackCues[step];
+    return list?.length ? {T: duration, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(time, delta * playbackRate, playbackSpec());
+  }
+
   function loop(now) {
-    time = (time + Math.max(0, Math.min(0.05, (now - last) / 1000))) % duration;
+    time = (time + advancePlayback(Math.max(0, Math.min(0.05, (now - last) / 1000)))) % duration;
     last = now;
     draws.forEach(update => update(time));
     raf = requestAnimationFrame(loop);
@@ -277,6 +298,19 @@ function mount(host, { onLayout, paused = false } = {}) {
   reduced.addEventListener('change', draw);
   document.addEventListener('ss-lang', draw);
   const controller = {
+    time() { return time % duration; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      time = seconds % (duration);
+      beatClock.reset();
+      last = performance.now();
+      draws.forEach(update => update(time));
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) { step = Math.max(0, Math.min(SCENES.length - 1, i)); draw(); },
     pause() { paused = true; cancelAnimationFrame(raf); },
     resume() { paused = false; run(); },

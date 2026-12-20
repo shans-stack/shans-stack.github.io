@@ -60,7 +60,17 @@
     return el;
   }
 
+  const playbackCues = [
+    [{"s":0.42,"t":1.06,"label":["输入 → 预填充节点","Input → Prefill Node"]},{"s":1.06,"t":1.74,"label":["预填充节点 → 解码节点","Prefill Node → Decode Node"]}],
+    {"desktop":[{"s":0.84,"t":2.0606452,"label":["Conductor → 预填充 A","Conductor → Prefill A"]}],"mobile":[{"s":0.84,"t":2.0412903,"label":["Conductor → 预填充 A","Conductor → Prefill A"]}]},
+    [{"s":0.42,"t":1.06,"label":["缓存池 → 预填充节点","Cache Pool → Prefill Node"]},{"s":1.06,"t":2.73,"label":["预填充节点 → 解码节点","Prefill Node → Decode Node"]}],
+    {"desktop":[{"s":0.42,"t":2.0606452,"label":["Master Service、存储客户端 → 读取客户端","Master Service, Storage Client → Reading Client"]}],"mobile":[{"s":0.42,"t":2.0412903,"label":["Master Service、存储客户端 → 读取客户端","Master Service, Storage Client → Reading Client"]}]},
+    {"desktop":[{"s":0.42,"t":1.06,"label":["Transfer Engine → 源缓冲区","Transfer Engine → Source Buffer"]},{"s":1.06,"t":2.6606452,"label":["源缓冲区 → 目标缓冲区","Source Buffer → Destination Buffer"]}],"mobile":[{"s":0.42,"t":1.06,"label":["Transfer Engine → 源缓冲区","Transfer Engine → Source Buffer"]},{"s":1.06,"t":2.6412903,"label":["源缓冲区 → 目标缓冲区","Source Buffer → Destination Buffer"]}]}
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     host.classList.add(id + '-anim');
     const svg = element(host, 'svg', { role: 'img' });
     const media = matchMedia('(max-width: 640px)');
@@ -230,8 +240,17 @@
       paint(motion.matches ? Math.max(0, duration - 1) : elapsed);
     }
 
+    function playbackSpec() {
+      const list = (playbackCues[step]?.desktop || playbackCues[step]?.mobile) ? playbackCues[step][media.matches ? "mobile" : "desktop"] : playbackCues[step];
+      return list?.length ? {T: duration, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, (now - last) / 1000);
+      elapsed += advancePlayback(Math.max(0, (now - last) / 1000));
       last = now;
       if (duration && elapsed >= duration) elapsed %= duration;
       paint(elapsed);
@@ -247,13 +266,26 @@
     }
 
     function rebuild() {
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       draw();
       if (opts.onLayout) opts.onLayout(ratio(), media.matches);
       play();
     }
 
     const control = {
+      time() { return elapsed % duration; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (duration);
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         step = Math.max(0, Math.min(scenes.length - 1, i));
         rebuild();

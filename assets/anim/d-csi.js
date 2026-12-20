@@ -62,7 +62,17 @@
     return [[sx, sy], [mid, sy], [mid, ty], [tx, ty]];
   }
 
+  const playbackCues = [
+    [{"s":0.35,"t":1.39,"label":["持久卷声明 → Kubernetes","Volume Claim → Kubernetes"]},{"s":1.45,"t":2.49,"label":["Kubernetes → EXAScaler CSI","Kubernetes → EXAScaler CSI"]}],
+    [{"s":0.35,"t":1.39,"label":["Kubernetes → CSI 控制器","Kubernetes → CSI Controller"]},{"s":1.45,"t":2.45,"label":["CSI 控制器 → EXAScaler","CSI Controller → EXAScaler"]},{"s":2.45,"t":3.87,"label":["EXAScaler → CSI 控制器 → Kubernetes","EXAScaler → CSI Controller → Kubernetes"]}],
+    [{"s":0.35,"t":1.375,"label":["CSI 节点插件 → EXAScaler 客户端","CSI Node Plugin → EXAScaler Client"]},{"s":1.4,"t":2.43,"label":["EXAScaler 客户端 → EXAScaler","EXAScaler Client → EXAScaler"]},{"s":2.46,"t":3.5,"label":["EXAScaler 客户端 → Pod","EXAScaler Client → Pod"]}],
+    [{"s":0.35,"t":1.39,"label":["EXAScaler → 共享卷","EXAScaler → Shared Volume"]},{"s":1.45,"t":2.49,"label":["共享卷 → 节点 A 的 Pod、节点 B 的 Pod","Shared Volume → Pod on Node A, Pod on Node B"]}],
+    [{"s":0.35,"t":1.39,"label":["扩容申请 → CSI 控制器","Expand Request → CSI Controller"]},{"s":1.45,"t":2.725,"label":["CSI 控制器 → EXAScaler、卷快照申请 → CSI 控制器","CSI Controller → EXAScaler · Snapshot Claim → CSI Controller"]},{"s":2.75,"t":3.79,"label":["CSI 控制器 → EXAScaler","CSI Controller → EXAScaler"]}]
+  ];
+
   function mount(host, options = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia("(max-width: 640px)");
     const quiet = matchMedia("(prefers-reduced-motion: reduce)");
     const svg = document.createElementNS(ns, "svg");
@@ -80,10 +90,19 @@
       raf = requestAnimationFrame(tick);
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 5.6, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
       const delta = Math.max(0, (now - last) / 1000);
       last = now;
-      elapsed = (elapsed + delta) % 5.6;
+      elapsed = (elapsed + advancePlayback(delta)) % 5.6;
       drawFrame(elapsed);
       raf = requestAnimationFrame(tick);
     }
@@ -172,9 +191,22 @@
     }
 
     const control = {
+      time() { return elapsed % 5.6; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.6);
+        beatClock.reset();
+        last = performance.now();
+        drawFrame(elapsed);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(index) {
         step = Math.max(0, Math.min(scenes.length - 1, index));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         render();
         run();
       },

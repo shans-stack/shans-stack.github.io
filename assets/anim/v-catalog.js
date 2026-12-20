@@ -4,7 +4,18 @@
   const ns = 'http://www.w3.org/2000/svg';
   let instances = 0;
 
+  const playbackCues = [
+    [{"s":0.5,"t":1.325,"label":["Element Store → —","Element Store → —"]},{"s":1.35,"t":3.04,"label":["Element Store → —","Directory · /images/ → —"]}],
+    [{"s":1.4,"t":5.64,"label":["Catalog → Catalog","Scheduled snapshot → Catalog"]}],
+    [{"s":1.9,"t":3.19,"label":["/images/cover.png → —","/images/cover.png → —"]}],
+    [{"s":1,"t":1.94,"label":["将对象标签映射到目录列","Map the Object Tag to a Catalog Column"]},{"s":2.6,"t":3.69,"label":["在集群使用映射列筛选","Filter on the Cluster Using the Mapped Column"]}],
+    [{"s":0.65,"t":0.69,"label":["标记新版中消失的路径","Mark a Path Missing from the Later Snapshot"]},{"s":1.7,"t":1.74,"label":["标记新版中新增的路径","Mark a Path Added in the Later Snapshot"]}]
+  ];
+
   function mount(host, opts = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 639px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const markerId = id + '-arrow-' + (++instances);
@@ -194,12 +205,21 @@
     ];
 
     function paint() {
-      const t = reduced.matches ? period - 1 : elapsed % period;
+      const t = (reduced.matches && !manualFrame) ? period - 1 : elapsed % period;
       for (const update of updates) update(t);
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: period, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.max(0, (now - last) / 1000);
+      elapsed += advancePlayback(Math.max(0, (now - last) / 1000));
       last = now;
       paint();
       raf = requestAnimationFrame(tick);
@@ -214,7 +234,7 @@
 
     function show(i) {
       step = Math.max(0, Math.min(scenes.length - 1, i));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       svg.replaceChildren();
       svg.dataset.step = step + 1;
       const cfg = window.SS_TOPIC_CFG;
@@ -245,6 +265,20 @@
     reduced.addEventListener('change', refresh);
     document.addEventListener('ss-lang', refresh);
     const ctrl = {
+      time() { return elapsed % period; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (period);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() { paused = true; cancelAnimationFrame(raf); },
       resume() { if (paused) { paused = false; run(); } },

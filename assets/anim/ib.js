@@ -88,12 +88,32 @@
       block([x, y], tone);
     }
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => cycle;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[index];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const track of tracks) track(time);
     }
 
     function animate(now) {
-      if (last !== null) elapsed += Math.max(0, Math.min(.05, (now - last) / 1000));
+      if (last !== null) elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.max(0, Math.min(.05, (now - last) / 1000)), settled);
       last = now;
       paint(elapsed % cycle);
       frame = requestAnimationFrame(animate);
@@ -111,7 +131,7 @@
 
     function build() {
       const mobile = narrow.matches;
-      const reduced = motion.matches;
+      const reduced = motion.matches && !beatScenes[index];
       width = mobile ? 360 : 900;
       height = mobile ? 520 : 360;
       svg.replaceChildren();
@@ -133,6 +153,8 @@
         queue(center, options) { return queue(center, options, tracks, block); }});
       text([width / 2, height - 22], '示意，不代表实测数字', 'note');
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(0);
       play();
       onLayout?.(width / height, mobile);
@@ -151,6 +173,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return index; }
     };
     narrow.addEventListener('change', build);
@@ -242,6 +268,29 @@
         mobile}));
       text(p(701, 260, 93, 400), '出口繁忙');
     }]
+  ];
+
+  const beatScenes = [
+    [
+      [0,3.432, "端点通过交换网络传输", "Endpoints exchange traffic over the switched fabric"]
+    ],
+    [
+      [0,3.132, "子网管理器将转发表写入交换机", "The subnet manager installs forwarding tables in switches"]
+    ],
+    [
+      [0,3.312, "适配器将数据写入远端内存", "The adapter writes data into remote memory"]
+    ],
+    [
+      [0.1,1.432, "已获信用的报文到达下一跳", "A packet with credit reaches the next hop"],
+      [1.54,3.092, "下游归还信用并放行后续报文", "Downstream returns credit and permits more packets"],
+      [3.2,4.892, "后续报文获得信用并转发", "The next packets move once credit is available"]
+    ],
+    [
+      [0,4.132, "不同虚拟通道沿各自队列转发", "Virtual lanes forward traffic through separate queues"]
+    ],
+    [
+      [0.28,2.432, "下游堵塞后等待范围逐跳向上游扩大", "A downstream stall propagates upstream hop by hop"]
+    ]
   ];
 
   window.SSAnim = window.SSAnim || {};

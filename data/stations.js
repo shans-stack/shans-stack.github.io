@@ -4,7 +4,7 @@
      t           知识点全名 [中文, 英文]（列表和讲稿卡片用；省略时等于站名）
      d           一句话说明 [中文, 英文]。查不到出处的写「（说明待补）」。
      dBy         某张地图里换一种说法：{vast:[中文, 英文]}
-     lines       停靠的线（可多条；同一张地图里停两条以上即换乘站，线不相邻时自动拆成两站加虚线圈）
+     lines       停靠的线（可多条；同一张地图里停两条以上即换乘站，线不相邻时画一个长胶囊跨过中间的线，只在停靠的线上画点）
      pos         在线上的先后位置（数字小的在左）。一个站跨两张地图时写成 {home:2, vast:5}。
                  同一张地图里不同线可以共用一个位置；同一条线上不能重复。
      tag         专题标签：generic（通识）/ vast / ddn / weka / rafay
@@ -40,7 +40,7 @@ SS.stations = {
 /* ================= 总图：AI 应用 ================= */
  infer:{kw:["inference serving","模型推理服务"],zh:'推理服务',en:'Inference Serving',t:['推理服务怎么把模型跑起来','How Inference Serving Runs a Model'],lines:['a','f-tok'],pos:{home:0,tokenfactory:4},tag:'generic',lv:1,st:'live',page:'topics/infer/index.html',steps:6,prev:['tok','gpu'],next:['kv','pd','dynamo'],
   d:['推理服务把模型部署到可调用的端点，接收请求并返回模型输出。','Inference serving deploys a model behind a callable endpoint that takes requests and returns model output.']},
- agent:{zh:'Agent',en:'Agents',t:['Agent 怎么调用工具','How Agents Call Tools'],lines:['a'],pos:{home:9},tag:'generic',lv:1,st:'live',page:'topics/agent/index.html',steps:5,prev:['infer','rag'],next:['kv','pd'],
+ agent:{kw:['travel agent','旅行 Agent','旅行规划助手'],zh:'Agent',en:'Agents',t:['什么是 Agent？它能做什么？','What Is an Agent and What Can It Do?'],lines:['a'],pos:{home:9},tag:'generic',lv:1,st:'live',page:'topics/agent/index.html',steps:5,prev:['infer','rag'],next:['kv','pd'],
   d:['Agent 会分多步完成任务、调用工具，每一步都要再跑一次推理，所以对推理速度和缓存依赖很大。','An agent works in many steps and calls tools, and every step runs inference again, so it leans hard on inference speed and caching.']},
  dynamo:{zh:'Dynamo',en:'Dynamo',t:['Dynamo：分布式推理怎么调度','Dynamo: Scheduling Distributed Inference'],lines:['a','f-orch','n-dev'],pos:{home:5,nvidia:5,tokenfactory:9},tag:'generic',lv:2,st:'live',page:'topics/dynamo/index.html',steps:6,prev:['infer','kv','pd'],next:['kvoff','rdma'],
   d:['NVIDIA 开源的分布式推理框架，编排推理引擎实例，支持预填充与解码分离及感知 KV Cache 的请求路由。','An open-source NVIDIA framework for distributed inference that orchestrates engine instances, with disaggregated prefill and decode and KV-cache-aware request routing.']},

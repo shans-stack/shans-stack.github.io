@@ -18,6 +18,55 @@ function lang(){return window.SS_LANG==='en'?'en':'zh'}
 function T(s){return lang()==='en'&&EN[s]!==undefined?EN[s]:s}
 function F(zh,en){return lang()==='en'?en:zh}
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function normalMetadataEnd(){
+  const route=L.r.mds(),speed=L.m?300:340;
+  return .55+(plen(route)+plen(cat(rev(route),[L.r.hold])))/speed;
+}
+function normalDataEnd(){
+  const route=L.r.oss(1),speed=L.m?300:340;
+  return normalMetadataEnd()+.50+(plen(route)+plen(cat([L.sp(1)],rev(route),[L.r.hold2])))/speed;
+}
+function currentBeats(){
+  switch(step){
+    case 0: {
+      return {T:L.m?10.5:8,list:[
+        {s:0.3,t:normalMetadataEnd()+.04,label:lang()==='en'?"The metadata server returns the file layout":"元数据服务器返回文件布局"},
+        {s:normalMetadataEnd()+.25,t:normalDataEnd()+.04,label:lang()==='en'?"The data server returns the file contents":"数据服务器返回文件内容"},
+      ]};
+    }
+    case 1: {
+      return {T:E.s2.cyc,list:[
+        {s:0.3,t:E.s2.cyc-1.47,label:lang()==='en'?"Complete the metadata and data round trips for each small file":"逐个完成小文件的元数据和数据往返"},
+      ]};
+    }
+    case 2: {
+      return {T:6,list:[
+        {s:0.6,t:.65+plen(cat([L.r.hold],L.r.mds(),[L.fp(0)]))/(L.m?300:340),label:lang()==='en'?"The small file lands in MDT flash":"小文件写入 MDT 闪存"},
+      ]};
+    }
+    case 3: {
+      return {T:6.5,list:[
+        {s:0.3,t:.65+(plen(L.r.mds())+plen(cat([L.fp(0)],rev(L.r.mds()),[L.r.hold2])))/(L.m?300:340),label:lang()==='en'?"The MDT returns attributes and contents together":"MDT 一起返回文件属性与内容"},
+      ]};
+    }
+    case 5: {
+      return {T:7.5,list:[
+        {s:0.6,t:Math.max(.6*(L.m?300:340)+plen(cat([L.r.hold2],L.r.mds(),[L.fp(0)])),...Array.from({length:4},(_,j)=>(1.1+.35*j)*(L.m?300:340)+plen(cat([L.r.hold2],L.r.oss(j),[L.sp(j)]))))/(L.m?300:340)+.06,label:lang()==='en'?"The file starts in the MDT and its remaining stripes land on data targets":"文件开头存入 MDT，其余条带写入数据目标"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 /* ---------- 公共小工具：画布、数据块、沿线移动 ---------- */
 const NS='http://www.w3.org/2000/svg';
@@ -167,8 +216,10 @@ function modes(){
     const a1=t0+d1;setCls(E.mds,tc>=a1&&tc<a1+w?'blk on':E.mds.getAttribute('class'));
     run(id+'k',toMb,a1+w,plen(toMb)/sp,tc,{k:'lay'});
     const b1=a1+w+plen(toMb)/sp;
-    run(id+'q2',go,b1,d2,tc,{k:'req'});
-    const a2=b1+d2,back=cat([from||L.sp(j)],rev(go),[L.r.hold2]);
+    const q2=b1+.25;
+    if(tc>=b1&&tc<q2)put(id+'k',L.r.hold,{k:'lay'});
+    run(id+'q2',go,q2,d2,tc,{k:'req'});
+    const a2=q2+d2,back=cat([from||L.sp(j)],rev(go),[L.r.hold2]);
     run(id+'d',back,a2+w,plen(back)/sp,tc,{lab});
     const end=a2+w+plen(back)/sp;
     return {end,trips:(tc>=b1?1:0)+(tc>=end?1:0),a2}}
@@ -235,24 +286,38 @@ function applyVis(){
   svg.querySelectorAll('[data-show]').forEach(g=>g.classList.toggle('hid',!g.dataset.show.split(' ').includes(String(step+1))));
   svg.querySelectorAll('[data-dim]').forEach(g=>g.classList.toggle('dim',g.dataset.dim.split(' ').includes(String(step+1))));
 }
-let raf=0,last=0,paused=!!opts.paused,dead=false;
+let raf=0,paused=!!opts.paused,dead=false;
 function frame(dt){TM+=dt;TT+=dt;const m=MODES[step];m.frame&&m.frame(TM,dt,TT);sweep()}
-function loop(now){const dt=Math.max(0,Math.min(0.05,(now-last)/1000||0));last=now;frame(dt);raf=requestAnimationFrame(loop)}
-function startLoop(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+function loop(now){
+  const dt=advancePlayback(now,TM);
+  if(dt>0){frame(dt);}
+  raf=requestAnimationFrame(loop);
+}
+function startLoop(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);clearPool();TM=0;TT=0;
   applyVis();reset();
   const m=MODES[i];m.enter&&m.enter();
-  if(reduce){const lim=m.still==null?3:m.still;for(let t=0;t<lim;t+=1/30)frame(1/30);return}
-  frame(0);startLoop();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;
+  const limit=target??(reduce?(m.still==null?3:m.still):0);
+  frame(0);
+  for(let t=0;t<limit;){const dt=Math.min(1/30,limit-t);frame(dt);t+=dt}
+  startLoop();
 }
 function setup(){L=layout(mq.matches);svg.innerHTML='';E={};POOL.clear();SEEN=new Set();svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);build();E.pk=el('g',{});MODES=modes();
   svg.setAttribute('aria-label',T('小文件读写时客户端、元数据服务器和数据服务器之间的来回'));if(opts.onLayout)opts.onLayout(L.W/L.H,L.m)}
-function rebuild(){setup();enter(step)}
+function rebuild(){
+  const position=paused&&true?(TM):undefined,beat=settledIndex(position);
+  setup();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 setup();
 const ctrl={
+  beats(){return activeBeats},
+  time(){return TM},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(NSTEP-1,i)))},
   pause(){paused=true;cancelAnimationFrame(raf)},
   resume(){if(!paused)return;paused=false;startLoop()},

@@ -161,7 +161,18 @@ function deployment({ mobile, label, box, wire, travel }) {
 const duration = 5.4;
 const clamp = n => Math.min(1, Math.max(0, n));
 
+const playbackCues = [
+  [{"s":0.65,"t":1.035,"label":["w₁","w₁"]},{"s":1.07,"t":1.455,"label":["w₂","w₂"]},{"s":1.49,"t":1.88,"label":["w₃","w₃"]}],
+  [{"s":1.9,"t":2.79,"label":["解量化近似值0.50","Dequantized value0.50"]}],
+  null,
+  [{"s":1.6,"t":2.79,"label":["固定激活网格−2···2","Fixed activation grid−2···2"]}],
+  [{"s":0.45,"t":1.39,"label":["可训练权重 → 模拟量化","Trainable weights → Simulated quantization"]},{"s":1.45,"t":2.29,"label":["模拟量化 → 计算训练损失","Simulated quantization → Compute training loss"]},{"s":2.55,"t":3.39,"label":["反向传播梯度 → 经 STE 回传","Backpropagate gradients → Backprop via STE"]},{"s":3.55,"t":4.39,"label":["经 STE 回传 → 接收梯度更新","Backprop via STE → Receive gradient updates"]}],
+  [{"s":0.55,"t":1.39,"label":["权重 INT8 → 整数算子、INT8 激活 → 整数算子、权重 INT8 → 还原权重","INT8 weights → Integer op · INT8 input → Integer op · INT8 weights → Dequantize"]},{"s":1.55,"t":2.39,"label":["整数算子 → 计算结果、还原权重 → 浮点算子、BF16 激活 → 浮点算子","Integer op → Output · Dequantize → Float op · BF16 input → Float op"]}]
+];
+
 function mount(host, { onLayout, paused = false } = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const narrow = matchMedia('(max-width: 640px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -232,7 +243,8 @@ function mount(host, { onLayout, paused = false } = {}) {
       const progress = clamp((t - start) / (end - start));
       const { x, y } = path.getPointAtLength(length * progress);
       dot.setAttribute('transform', `translate(${x} ${y})`);
-      dot.style.opacity = Math.min(clamp((t - start) / 0.12), clamp((end - t) / 0.16));
+      const landed = t >= end && t <= end + .12;
+      dot.style.opacity = landed ? .85 : Math.min(clamp((t - start) / 0.12), clamp((end - t) / 0.16));
     });
   }
   function route(from, to, w = mobile ? 322 : 272) {
@@ -272,12 +284,21 @@ function mount(host, { onLayout, paused = false } = {}) {
     draws = [];
     SCENES[step][1]({ card, box, label, wire, travel, reveal, flow, note, mobile, toggle, option });
     label(width / 2, height - 13, '示意，不代表实测数字', 'muted');
-    time = reduced.matches ? 4.6 : 0;
+    (time = reduced.matches ? 4.6 : 0, beatClock.reset());
     draws.forEach(update => update(time));
     run();
   }
+  function playbackSpec() {
+    const list = playbackCues[step];
+    return list?.length ? {T: duration, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(time, delta * playbackRate, playbackSpec());
+  }
+
   function loop(now) {
-    time = (time + Math.max(0, Math.min(0.05, (now - last) / 1000))) % duration;
+    time = (time + advancePlayback(Math.max(0, Math.min(0.05, (now - last) / 1000)))) % duration;
     last = now;
     draws.forEach(update => update(time));
     raf = requestAnimationFrame(loop);
@@ -300,6 +321,19 @@ function mount(host, { onLayout, paused = false } = {}) {
   reduced.addEventListener('change', draw);
   document.addEventListener('ss-lang', draw);
   const controller = {
+    time() { return time % duration; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      time = seconds % (duration);
+      beatClock.reset();
+      last = performance.now();
+      draws.forEach(update => update(time));
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) { step = Math.max(0, Math.min(SCENES.length - 1, i)); draw(); },
     pause() { paused = true; cancelAnimationFrame(raf); },
     resume() { paused = false; run(); },

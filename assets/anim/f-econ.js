@@ -65,7 +65,18 @@
     }
   ];
 
+  const playbackCues = [
+    [{"s":0.18,"t":2.01,"label":["已完成请求 → 输出 Token → 输出吞吐","Completed Calls → Output Tokens → Output Throughput"]}],
+    null,
+    [{"s":0.2,"t":1.02,"label":["成功请求 → 服务目标","Successful Calls → Service Targets"]},{"s":1.1,"t":1.89,"label":["服务目标 → 合格输出","Service Targets → Qualifying Output"]},{"s":1.9,"t":2.72,"label":["请求被 服务目标 拒绝","Request stopped at Service Targets"]}],
+    [{"s":0.25,"t":1.35,"label":["算力容量、配套费用 → 窗口总成本","Compute, Operating Costs → Window Cost"]}],
+    [{"s":0.25,"t":1.35,"label":["运行成本、合格输出 → 单位成本","Operating Cost, Qualified Tokens → Unit Cost"]}]
+  ];
+
   function mount(host, options = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const mobileQuery = matchMedia('(max-width: 640px)');
     const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
     let step = 0, elapsed = 0, last, frame, svg, cards, paths, packets;
@@ -172,7 +183,7 @@
     function render(time) {
       const scene = scenes[step];
       const counts = cards.map(() => 0);
-      const still = motionQuery.matches;
+      const still = (motionQuery.matches && !manualFrame);
       const fade = still ? 1 : Math.max(0, Math.min(1, time / 0.14, (3.8 - time) / 0.32));
       for (const {path, arrow} of paths) {
         path.removeAttribute('data-tone');
@@ -190,7 +201,8 @@
         const point = path.getPointAtLength(length * Math.max(0, Math.min(p, 1)));
         dot.setAttribute('x', point.x - 5);
         dot.setAttribute('y', point.y - 5);
-        dot.setAttribute('opacity', moving ? fade : 0);
+        const landed = time >= start + .78 && time <= start + .90;
+        dot.setAttribute('opacity', moving || landed ? fade : 0);
       }
       for (const [i, card] of cards.entries()) card.group.dataset.arrived = counts[i] > 0;
       if (scene.kind === 'compare') {
@@ -202,12 +214,21 @@
       if (scene.countRecord) cards[2].detail.textContent = local(counts[2] ? ['累计 1 笔', '1 record'] : cards[2].subtitle);
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: 3.8, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
       if (motionQuery.matches) {
         render(3.2);
         return;
       }
-      elapsed = (elapsed + Math.max(0, now - last) / 1000) % 3.8;
+      elapsed = (elapsed + advancePlayback(Math.max(0, now - last) / 1000)) % 3.8;
       last = now;
       render(elapsed);
       frame = requestAnimationFrame(tick);
@@ -228,9 +249,23 @@
     }
 
     const api = {
+      time() { return elapsed % 3.8; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (3.8);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { render(elapsed); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         step = Math.max(0, Math.min(scenes.length - 1, i));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         rebuild();
       },
       pause() {

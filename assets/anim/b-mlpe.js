@@ -44,10 +44,10 @@
       const length = route.getTotalLength();
       updates.push(time => {
         const progress = clamp((time - start) / (end - start));
-        const point = route.getPointAtLength(length * (0.04 + progress * 0.87));
+        const point = route.getPointAtLength(length * progress);
         dot.setAttribute('x', point.x - 6);
         dot.setAttribute('y', point.y - 4.5);
-        dot.style.opacity = Math.min(1, progress * 8, (1 - progress) * 8);
+        dot.style.opacity = arrival(time, end) ? 0.9 : Math.min(1, progress * 8, (1 - progress) * 8);
       });
     }
     function reveal(node, start) {
@@ -184,11 +184,37 @@
 
     const scenes = [endpoint, workloads, concurrency, verification, readingResults, comparison];
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 4;
+    const playhead = () => Math.min(elapsed, period() - 0.00001);
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function arrival(time, end) {
+      if (!settled || time < end) return false;
+      const index = settled.list.findIndex(beat => end >= beat.s && end <= beat.t);
+      return index >= 0 && time < (settled.list[index + 1]?.s ?? period());
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) {
       updates.forEach(update => update(time));
     }
     function frame(now) {
-      elapsed = Math.min(4, elapsed + Math.min(0.05, Math.max(0, (now - last) / 1000)));
+      elapsed = Math.min(4, elapsed + frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.05, Math.max(0, (now - last) / 1000)), settled));
       last = now;
       paint(elapsed);
       if (elapsed < 4) raf = requestAnimationFrame(frame);
@@ -202,6 +228,8 @@
       cancelAnimationFrame(raf);
       step = Math.max(0, Math.min(scenes.length - 1, index));
       elapsed = reduced.matches ? 4 : 0;
+      frameClock.reset();
+      settled = beats();
       updates = [];
       svg.replaceChildren();
       svg.dataset.step = step + 1;
@@ -237,6 +265,10 @@
         delete host.__anim;
       },
       ratio: () => W / H,
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step: () => step
     };
     compact.addEventListener('change', layout);
@@ -246,6 +278,34 @@
     layout();
     return control;
   }
+
+  const beatScenes = [
+    [
+      [0.14,1.232, "参考客户端向端点发起请求", "The reference client sends a request to the endpoint"],
+      [1.44,3.292, "端点把生成的 Token 返回客户端", "The endpoint streams tokens to the client"]
+    ],
+    [
+      [0.2,0.932, "单轮请求直接返回响应", "The single-turn request returns a response"],
+      [1.02,3.392, "多轮轨迹传递并累积上下文", "The multi-turn trace carries accumulated context"]
+    ],
+    [
+      [0.14,1.05, "低并发请求到达同一端点", "Lower-concurrency requests reach the endpoint"],
+      [1.06,3.012, "提高并发后更多请求送达同一端点", "Higher-concurrency requests reach the same endpoint"]
+    ],
+    [
+      [0.2,1.932, "性能记录和质量验证合入审阅", "Performance and quality records go to review"],
+      [2.4,3.532, "审阅结果进入公开档案", "Reviewed results enter the public archive"]
+    ],
+    [
+      [0.22,2.492, "图上展开吞吐与交互速度的取舍", "The chart reveals the throughput and interactivity trade-off"]
+    ],
+    [
+      [0.3,0.692, "核对版本与模型", "Match version and model"],
+      [0.98,1.372, "核对负载与组别", "Match workload and division"],
+      [1.66,2.052, "核对审阅状态与配置", "Match review status and setup"],
+      [2.34,2.732, "核对交互目标", "Match interactivity targets"]
+    ]
+  ];
 
   (window.SSAnim ||= {})[id] = { steps: 6, mount };
 })();

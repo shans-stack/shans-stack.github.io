@@ -70,7 +70,18 @@
     }
   ];
 
+  const playbackCues = [
+    [{"s":0.25,"t":1.53,"label":["租户客户端接入共享文件系统","Tenant Clients Reach the Shared File System"]}],
+    [{"s":0.25,"t":1.53,"label":["按客户端 NID 匹配策略","Match Policy by Client NID"]},{"s":1.55,"t":2.85,"label":["请求进入对应 Nodemap","Assign Requests to Their Nodemap"]}],
+    [{"s":0.25,"t":1.53,"label":["挂载请求到达 Fileset 策略","Mount Requests Reach Fileset Policy"]},{"s":1.55,"t":2.69,"label":["挂载范围内的请求进入租户根目录","In-Scope Mount Reaches the Tenant Root"]}],
+    [{"s":0.25,"t":1.53,"label":["客户端身份进入各自的 Nodemap","Client Identities Enter Their Nodemap"]},{"s":1.55,"t":2.85,"label":["映射到各租户的服务端 UID","Map Identities to Tenant-Specific Server UIDs"]}],
+    [{"s":0.25,"t":1.53,"label":["按项目检查新增分配的配额","Check the Allocation Against Project Quotas"]},{"s":1.71,"t":2.85,"label":["配额有余量的请求获准","Available Quota Permits the Allocation"]}],
+    [{"s":0.25,"t":1.53,"label":["管理挂载和应用挂载进入同一租户策略","Admin and Application Mounts Enter the Same Tenant Policy"]},{"s":1.55,"t":2.85,"label":["挂载落入对应租户命名空间","Mounts Reach the Tenant Namespace"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const compact = matchMedia('(max-width: 640px)');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -169,35 +180,46 @@
         element('text', {x: width / 2, y: mobile ? 256 : 255, class: 'd-mt-detail d-mt-note'}, label(scene.note));
       }
       element('text', {x: width / 2, y: mobile ? 281 : 280, class: 'd-mt-caption'}, label(schematic));
-      if (!motion.matches) {
-        flows.forEach(flow => {
-          flow.packet = element('rect', {
-            width: 14, height: 10, rx: 2, class: 'd-mt-packet', 'data-type': flow.finish, opacity: 0
-          });
+      flows.forEach(flow => {
+        flow.packet = element('rect', {
+          width: 14, height: 10, rx: 2, class: 'd-mt-packet', 'data-type': flow.finish, opacity: 0
         });
-      }
-      elapsed = 0;
+      });
+      (elapsed = 0, beatClock.reset());
       onLayout?.(ratio, mobile);
       run();
     }
 
-    function tick(now) {
-      elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
-      last = now;
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: 4.8, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
+    function paintFrame() {
       flows.forEach(({packet, routes}, lane) => {
         const time = elapsed % 4.8 - 0.25 - lane * 0.16;
         const duration = 1.1;
         const offset = time % 1.3;
         const leg = routes[Math.floor(time / 1.3)];
-        if (!leg || offset > duration) {
+        if (!leg) {
           packet.setAttribute('opacity', 0);
           return;
         }
-        const point = leg.path.getPointAtLength(leg.length * offset / duration);
+        const point = leg.path.getPointAtLength(leg.length * Math.min(1, offset / duration));
         packet.setAttribute('x', point.x - 7);
         packet.setAttribute('y', point.y - 5);
-        packet.setAttribute('opacity', Math.min(1, offset * 8, (duration - offset) * 8));
+        packet.setAttribute('opacity', offset >= duration ? .85 : Math.min(1, offset * 8, (duration - offset) * 8));
       });
+    }
+
+    function tick(now) {
+      elapsed += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
+      last = now;
+      paintFrame();
       frame = requestAnimationFrame(tick);
     }
 
@@ -208,6 +230,19 @@
     }
 
     const ctrl = {
+      time() { return elapsed % 4.8; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (4.8);
+        beatClock.reset();
+        last = performance.now();
+        paintFrame();
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         index = Math.max(0, Math.min(scenes.length - 1, i));
         draw();

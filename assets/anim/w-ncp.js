@@ -82,7 +82,17 @@
     return reversed ? points.reverse() : points;
   }
 
+  const playbackCues = [
+    [{"s":0.12,"t":1.12,"label":["WEKA HPS → 存储网络","WEKA HPS → Storage Fabric"]},{"s":1.12,"t":2.16,"label":["存储网络 → NVIDIA GPU 系统","Storage Fabric → NVIDIA GPU Systems"]}],
+    [{"s":0.12,"t":1.25,"label":["GPU 节点 A → GPU 节点 B","GPU Node A → GPU Node B"]},{"s":1.28,"t":2.03,"label":["WEKA 存储 → 存储网络","WEKA Storage → Storage Fabric"]},{"s":2.03,"t":3.02,"label":["存储网络 → GPU 节点 A","Storage Fabric → GPU Node A"]},{"s":3.12,"t":4.02,"label":["GPU 节点 B → 存储网络","GPU Node B → Storage Fabric"]},{"s":4.02,"t":4.78,"label":["存储网络 → WEKA 存储","Storage Fabric → WEKA Storage"]}],
+    [{"s":0.18,"t":1.67,"label":["WEKA 存储节点 → 叶交换机 A、叶交换机 B","WEKA Storage Node → Leaf Switch A, Leaf Switch B"]}],
+    [{"s":0.22,"t":1.66,"label":["GPU 客户端、WMS → WEKA 存储节点","GPU Client, WMS → WEKA Storage Node"]}],
+    [{"s":0.15,"t":1.15,"label":["GPU 平台与规模 → HPS 读写目标","GPU Platform and Scale → HPS I/O Targets"]},{"s":1.15,"t":2.19,"label":["HPS 读写目标 → WEKA 存储配置","HPS I/O Targets → WEKA Storage Design"]}]
+  ];
+
   function mount(host, options = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const compact = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const ns = 'http://www.w3.org/2000/svg';
@@ -123,8 +133,17 @@
       }
     }
 
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: period, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(time, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      time += Math.min(.08,Math.max(0,(now-last)/1000));
+      time += advancePlayback(Math.min(.08,Math.max(0,(now-last)/1000)));
       last = now;
       render(time % period);
       frame = requestAnimationFrame(tick);
@@ -176,7 +195,7 @@
       });
       make('text',{x:w/2,y:h-15,class:cls('note')}).textContent = note;
       period = Math.max(1.8,...routes.map(r=>r.end),...scene.states.map(s=>s[1]))+1.25;
-      time = 0;
+      (time = 0, beatClock.reset());
       render(reduced.matches ? period-.1 : 0);
       options.onLayout?.(w/h,mobile);
       play();
@@ -186,6 +205,19 @@
     reduced.addEventListener('change',build);
     document.addEventListener('ss-lang',build);
     const control = {
+      time() { return time % period; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        time = seconds % (period);
+        beatClock.reset();
+        last = performance.now();
+        render(time % period);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { step = Math.min(scenes.length-1,Math.max(0,i)); build(); },
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { if (paused) { paused = false; play(); } },

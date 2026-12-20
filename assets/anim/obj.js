@@ -117,7 +117,17 @@ const scenes = [
 const SIZE = [[900, 388], [360, 482]];
 let serial = 0;
 
+const playbackCues = [
+  [{"s":0.45,"t":2.24,"label":["media / train/a.jpg → 选中的对象","media / train/a.jpg → Selected object"]}],
+  [{"s":0.36,"t":2.14,"label":["前缀：train/ → train/a.jpg、train/b.jpg","Prefix: train/ → train/a.jpg, train/b.jpg"]}],
+  [{"s":0.36,"t":1.61,"label":["C → A","C → A"]},{"s":1.68,"t":1.89,"label":["A、B、C","A · B · C"]},{"s":2.17,"t":3.28,"label":["A → C","A → C"]}],
+  [{"s":0.38,"t":1.76,"label":["上传分段到会话","Upload Parts to the Session"]},{"s":1.83,"t":2.51,"label":["客户端发出完成请求","Client Sends the Complete Request"]},{"s":2.53,"t":3.75,"label":["服务端组装对象","Server Assembles the Object"]}],
+  [{"s":0.37,"t":1.945,"label":["C、B → A","C, B → A"]},{"s":1.97,"t":2.18,"label":["A、B、C","A · B · C"]}]
+];
+
 function mount(host, opts = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const NS = 'http://www.w3.org/2000/svg';
   const screen = matchMedia('(max-width: 640px)');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -133,9 +143,18 @@ function mount(host, opts = {}) {
     build();
   }
 
+  function playbackSpec() {
+    const list = playbackCues[current];
+    return list?.length ? {T: duration / 1000, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+  }
+
   function play(now) {
     frame = 0;
-    elapsed += last ? Math.max(0, now - last) : 0;
+    elapsed += advancePlayback(last ? Math.max(0, now - last) : 0);
     last = now;
     const t = elapsed % duration;
     paint(t, Math.min(1, t / 320, (duration - t) / 320));
@@ -154,7 +173,7 @@ function mount(host, opts = {}) {
 
   function build() {
     stop();
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     const mobile = screen.matches;
     const [width, height] = SIZE[+mobile];
     const use = pair => pair[+mobile];
@@ -254,6 +273,19 @@ function mount(host, opts = {}) {
   }
 
   const ctl = {
+    time() { return (elapsed / 1000) % (duration / 1000); },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = (seconds % (duration / 1000)) * 1000;
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed % duration, 1);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) { current = Math.max(0, Math.min(scenes.length - 1, i)); build(); },
     pause() { paused = true; stop(); },
     resume() { paused = false; run(); },

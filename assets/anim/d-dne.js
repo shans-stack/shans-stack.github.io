@@ -80,7 +80,17 @@
   const ns = 'http://www.w3.org/2000/svg';
   const cycle = 5.3;
 
+  const playbackCues = [
+    [{"s":0.35,"t":1.94,"label":["EXAScaler 客户端 → MDS / MDT0","EXAScaler Client → MDS / MDT0"]}],
+    [{"s":0.3,"t":2.39,"label":["客户端 → MDT0、MDT1","Client → MDT0, MDT1"]}],
+    [{"s":0.3,"t":2.19,"label":["/runs → MDT0、MDT1","/runs → MDT0, MDT1"]}],
+    [{"s":1.35,"t":2.84,"label":["MDT0 → MDT1","MDT0 → MDT1"]}],
+    [{"s":0.25,"t":1.475,"label":["客户端 → MDT","Client → MDT"]},{"s":1.5,"t":2.39,"label":["MDT → 客户端","MDT → Client"]},{"s":2.5,"t":3.69,"label":["OSS / OST → 客户端","OSS / OST → Client"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(ns, 'svg');
@@ -206,15 +216,24 @@
           item.setAttribute('transform', `translate(${p.x} ${p.y})`);
         });
       };
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       paint(0, reduced.matches);
       onLayout?.(width/height, mobile);
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[step];
+      return list?.length ? {T: cycle, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
       const delta = Math.min(.05, Math.max(0, (now-last)/1000));
       last = now;
-      elapsed = (elapsed+delta)%cycle;
+      elapsed = (elapsed + advancePlayback(delta)) % cycle;
       paint(elapsed);
       frame = requestAnimationFrame(tick);
     }
@@ -231,6 +250,19 @@
     rebuild();
 
     const controller = {
+      time() { return elapsed % cycle; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (cycle);
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed, false);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) { step = Math.max(0, Math.min(scenes.length-1, i)); rebuild(); },
       pause() { paused = true; cancelAnimationFrame(frame); },
       resume() { if (!paused) return; paused = false; start(); },

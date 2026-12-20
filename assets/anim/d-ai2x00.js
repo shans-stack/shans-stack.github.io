@@ -5,7 +5,18 @@ const ns='http://www.w3.org/2000/svg';
 const note=['示意，不代表实测数字','Schematic, not measured'];
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 
+const playbackCues = [
+  [{"s":0,"t":1.4,"label":["AI2000 / AI2200 → 存储网络","AI2000 / AI2200 → Storage Network"]},{"s":1.4,"t":2.84,"label":["存储网络 → 推理服务器","Storage Network → Inference Server"]}],
+  [{"s":0,"t":1.2,"label":["U.2 固态盘 → 处理器和内存","U.2 SSDs → CPU and Memory"]},{"s":1.2,"t":2.44,"label":["处理器和内存 → 网络适配器","CPU and Memory → Network Adapter"]}],
+  null,
+  [{"s":0.1,"t":3.1,"label":["存储节点 A → S3 兼容接口、存储节点 B → S3 兼容接口、S3 兼容接口 → 对象客户端","Storage Node A → S3-Compatible API · Storage Node B → S3-Compatible API · S3-Compatible API → Object Client"]}],
+  [{"s":0,"t":1.44,"label":["向量索引 → 检索服务","Vector Index → Retrieval Service"]},{"s":1.6,"t":3.04,"label":["检索服务 → 生成模型","Retrieval Service → Generative Model"]}],
+  [{"s":0,"t":1.44,"label":["向量索引 → 检索服务","Vector Index → Retrieval Service"]},{"s":1.6,"t":3.04,"label":["检索服务 → 生成模型","Retrieval Service → Generative Model"]}]
+];
+
 function mount(host,{paused=false,onLayout}={}){
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const viewport=matchMedia('(max-width: 640px)');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   const svg=document.createElementNS(ns,'svg');
@@ -82,8 +93,17 @@ function mount(host,{paused=false,onLayout}={}){
     }
     effects.forEach(effect=>effect(t,still));
   }
+  function playbackSpec() {
+    const list = playbackCues[step];
+    return list?.length ? {T: 5.8, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function frame(now){
-    elapsed+=Math.min(.08,Math.max(0,now-previous)/1000);
+    elapsed+=advancePlayback(Math.min(.08,Math.max(0,now-previous)/1000));
     previous=now;
     draw(elapsed%5.8,false);
     raf=requestAnimationFrame(frame);
@@ -160,7 +180,7 @@ function mount(host,{paused=false,onLayout}={}){
     svg.setAttribute('aria-label',T(scene[0]));
     scene[1]();
     label(svg,xy(36,20),H-18,note,'muted');
-    elapsed=0;
+    (elapsed=0, beatClock.reset());
     draw(motion.matches?4.45:0,motion.matches);
     play();
     onLayout?.(W/H,mobile);
@@ -169,6 +189,19 @@ function mount(host,{paused=false,onLayout}={}){
   motion.addEventListener('change',render);
   document.addEventListener('ss-lang',render);
   const control={
+    time() { return elapsed % 5.8; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = seconds % (5.8);
+      beatClock.reset();
+      previous = performance.now();
+      draw(elapsed % 5.8, false);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i){step=clamp(i,0,scenes.length-1);render()},
     pause(){paused=true;cancelAnimationFrame(raf)},
     resume(){if(paused){paused=false;play()}},

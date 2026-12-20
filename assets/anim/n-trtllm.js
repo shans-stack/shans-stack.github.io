@@ -87,7 +87,18 @@ const ICONS = {
   "shardB": "M1 1h15v15H1Z M1 6h15 M1 11h15 M11 1v15"
 };
 
+const playbackCues = [
+  [{"s":0.18,"t":0.94,"label":["提示词、模型权重 → TensorRT-LLM","Prompt, Model Weights → TensorRT-LLM"]},{"s":1.06,"t":1.82,"label":["TensorRT-LLM → 生成输出","TensorRT-LLM → Generated Output"]}],
+  [{"s":0.18,"t":0.94,"label":["提示词 → 预填充","Prompt → Prefill"]},{"s":1.06,"t":1.815,"label":["预填充 → 解码","Prefill → Decode"]},{"s":1.85,"t":1.89,"label":["追加缓存","Extends cache"]}],
+  [{"s":0.22,"t":1.38,"label":["本轮批次 → A 已完成、本轮批次 → 下一轮批次、C 新请求 → 下一轮批次","Current Batch → A Completed · Current Batch → Next Batch · C Arrives → Next Batch"]}],
+  null,
+  [{"s":0.18,"t":0.94,"label":["同一输入 → GPU A、GPU B","Shared Input → GPU A, GPU B"]},{"s":1.08,"t":1.84,"label":["GPU A、GPU B → 合并结果","GPU A, GPU B → Combined Result"]}],
+  [{"s":0.18,"t":0.94,"label":["应用请求 → Dynamo 路由","Application Request → Dynamo Router"]},{"s":1.03,"t":1.79,"label":["Dynamo 路由 → TensorRT-LLM A","Dynamo Router → TensorRT-LLM A"]}]
+];
+
 function mount(host, options = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const compact = matchMedia("(max-width: 640px)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -237,8 +248,17 @@ function mount(host, options = {}) {
     options.onLayout?.(view, mobile);
   }
 
+  function playbackSpec() {
+    const list = playbackCues[index];
+    return list?.length ? {T: end, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function tick(now) {
-    elapsed += Math.min(.05, Math.max(0, (now - last) / 1000));
+    elapsed += advancePlayback(Math.min(.05, Math.max(0, (now - last) / 1000)));
     last = now;
     const time = elapsed % end;
     paint(time);
@@ -254,7 +274,7 @@ function mount(host, options = {}) {
 
   function draw() {
     build();
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     paint(reduced.matches ? end : 0, reduced.matches);
     run();
   }
@@ -264,6 +284,19 @@ function mount(host, options = {}) {
   draw();
 
   const control = {
+    time() { return elapsed % end; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = seconds % (end);
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed % end, false);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) {
       index = Math.max(0, Math.min(SCENES.length - 1, i));
       draw();

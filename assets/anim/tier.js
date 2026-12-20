@@ -105,7 +105,18 @@ const scenes = [
 const SIZE = [[900, 350], [360, 410]];
 let serial = 0;
 
+const playbackCues = [
+  [{"s":0.35,"t":2,"label":["训练样本 → 热层、近期检查点 → 在线冷层","Training samples → Hot tier · Recent checkpoint → Online cold tier"]}],
+  [{"s":0.37,"t":2.09,"label":["文件块副本 → SSD、存储对象 → 归档类别","File block replica → SSD · Stored object → Archive class"]}],
+  [{"s":0.37,"t":2.32,"label":["对象年龄 → 年龄条件、未访问时间 → 访问条件","Object age → Age rule · Inactivity → Access rule"]}],
+  [{"s":0.54,"t":2.46,"label":["源介质 → 目标介质","Source medium → Target medium"]}],
+  [{"s":0.32,"t":3.92,"label":["在线冷层 → 客户端、离线归档 → 恢复副本、恢复副本 → 客户端","Online cold → Client · Offline archive → Restored copy · Restored copy → Client"]}],
+  [{"s":0.65,"t":2.24,"label":["在线冷层 → 频繁访问层","Online cold tier → Frequent access tier"]}]
+];
+
 function mount(host, opts = {}) {
+  let playbackRate = .65;
+  const beatClock = window.SS.beatClock();
   const screen = matchMedia('(max-width: 640px)');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -124,8 +135,17 @@ function mount(host, opts = {}) {
     last = null;
   }
 
+  function playbackSpec() {
+    const list = playbackCues[current];
+    return list?.length ? {T: duration / 1000, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+  }
+
   function play(now) {
-    elapsed += last === null ? 0 : Math.max(0, now - last);
+    elapsed += advancePlayback(last === null ? 0 : Math.max(0, now - last));
     last = now;
     paint(elapsed % duration, true);
     frame = requestAnimationFrame(play);
@@ -137,7 +157,7 @@ function mount(host, opts = {}) {
 
   function build() {
     stop();
-    elapsed = 0;
+    (elapsed = 0, beatClock.reset());
     const mobile = screen.matches;
     const [width, height] = SIZE[+mobile];
     const use = pair => pair[+mobile];
@@ -232,6 +252,19 @@ function mount(host, opts = {}) {
   }
 
   const ctl = {
+    time() { return (elapsed / 1000) % (duration / 1000); },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = (seconds % (duration / 1000)) * 1000;
+      beatClock.reset();
+      last = performance.now();
+      paint(elapsed % duration, true);
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) { current = Math.max(0, Math.min(scenes.length - 1, i)); build(); },
     pause() { paused = true; stop(); },
     resume() { paused = false; run(); },

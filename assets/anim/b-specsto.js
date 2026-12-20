@@ -2,7 +2,17 @@
   const id = 'b-specsto';
   const ns = 'http://www.w3.org/2000/svg';
 
+  const playbackCues = [
+    [{"s":0,"t":0,"label":["负载生成器","Load Generators"]},{"s":0,"t":0.99,"label":["负载生成器 → 被测存储","Load Generators → Storage Under Test"]}],
+    [{"s":0,"t":0,"label":["小文件摄取","Image Reads"]},{"s":0,"t":1.74,"label":["记录生成、训练读取、检查点 I/O","Record Creation · Training Reads · Checkpoint I/O"]}],
+    [{"s":0,"t":2.91,"label":["较低 → A、升高 → B、很高 → C","Lower → A · Rising → B · Very High → C"]}],
+    [{"s":0,"t":0,"label":["ORT = 面积 ÷ 峰值吞吐","ORT = Area ÷ Peak Throughput"]},{"s":0,"t":0.99,"label":["ORT = 面积 ÷ 峰值吞吐 → 峰值 JOBS","ORT = Area ÷ Peak Throughput → Peak JOBS"]},{"s":1.18,"t":1.22,"label":["曲线面积","Curve Area"]}],
+    [{"s":0.2,"t":0.24,"label":["AI_IMAGE · 记录 A","AI_IMAGE · Run A"]},{"s":0.85,"t":0.89,"label":["AI_IMAGE · 记录 B","AI_IMAGE · Run B"]}]
+  ];
+
   function mount(host, { onLayout } = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const narrow = matchMedia('(max-width: 640px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svg = document.createElementNS(ns, 'svg');
@@ -134,10 +144,19 @@
     function ratio() { return width / height; }
     function paint(t) { updates.forEach(update => update(t)); }
     function stop() { cancelAnimationFrame(frame); frame = 0; }
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 5.1, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed / 1000, (delta) / 1000 * playbackRate, playbackSpec()) * 1000;
+    }
+
     function tick(now) {
       const delta = Math.max(0, now - last);
       last = now;
-      elapsed = Math.min(5100, elapsed + delta);
+      elapsed = Math.min(5100, elapsed + advancePlayback(delta));
       paint(elapsed / 1000);
       frame = elapsed < 5100 ? requestAnimationFrame(tick) : 0;
     }
@@ -149,7 +168,7 @@
     function show(index) {
       stop();
       current = Math.max(0, Math.min(scenes.length - 1, index));
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       updates = [];
       labels = [];
       svg.replaceChildren();
@@ -175,6 +194,19 @@
     layout();
 
     const controller = {
+      time() { return elapsed / 1000; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = (Math.min(seconds, 5.1)) * 1000;
+        beatClock.reset();
+        last = performance.now();
+        paint(elapsed / 1000);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show,
       pause() { paused = true; stop(); },
       resume() { paused = false; start(); },

@@ -13,6 +13,47 @@ var ARIA="VAST 管理服务 VMS：独立容器，网页、CLI 与脚本共用 RE
 function lang(){return window.SS_LANG==='en'?'en':'zh'}
 var NS='http://www.w3.org/2000/svg';
 function mount(host,opts){
+let playbackRate=.65,playbackLast=0,activeBeats=null;
+let elapsed=0;
+const playback=window.SS.beatClock();
+function resetPlayback(){playback.reset();activeBeats=currentBeats()}
+function settledIndex(position){return activeBeats?.list.findIndex(beat=>Math.abs(beat.t-position)<.001)??-1}
+function advancePlayback(now,t){
+  const dt=Math.min(.05,Math.max(0,(now-playbackLast)/1000||0))*playbackRate;
+  playbackLast=now;
+  return playback.advance(t,dt,activeBeats);
+}
+function managementEnd(){
+  return Math.max(...[0,1,2].map(i=>.2+i*1.1+dur(toVms(3,i,0))));
+}
+function managementPeriod(){return Math.max(4.8,managementEnd()+.7)}
+function alertEnd(){return Math.max(...[0,1,2].map(i=>2.8+dur(toVms(4,i,0))))}
+function monitoringStart(){return Math.max(4.6,alertEnd()+.3)}
+function monitoringEnd(){return monitoringStart()+.3+2*dur(toVms(4,3,0))}
+function monitoringPeriod(){return Math.max(7.6,monitoringEnd()+.7)}
+function currentBeats(){
+  switch(step){
+    case 1: {
+      return {T:managementPeriod(),list:[
+        {s:.2,t:managementEnd()+.04,label:lang()==='en'?"Administration requests reach the same REST API":"管理入口的请求抵达同一个 REST API"},
+      ]};
+    }
+    case 2: {
+      return {T:3,list:[
+        {s:.15,t:2.02,label:lang()==='en'?"Node metrics reach the VMS database":"节点指标汇入 VMS 数据库"},
+      ]};
+    }
+    case 4: {
+      return {T:monitoringPeriod(),list:[
+        {s:.3,t:.65,label:lang()==='en'?"The node failure becomes visible":"节点故障出现"},
+        {s:2.8,t:alertEnd()+.04,label:lang()==='en'?"Alerts reach the configured destinations":"告警送达已配置的目标"},
+        {s:monitoringStart(),t:monitoringEnd()+.04,label:lang()==='en'?"Prometheus receives the scraped metrics":"Prometheus 完成指标抓取"},
+      ]};
+    }
+    default: return null;
+  }
+}
+
 opts=opts||{};
 host.classList.add('ssa-v-mgmt');host.innerHTML='';
 const svg=document.createElementNS(NS,'svg');svg.setAttribute('class','ssa-scene');svg.setAttribute('role','img');host.appendChild(svg);
@@ -38,7 +79,7 @@ function plen(pts){let s=0;for(let i=1;i<pts.length;i++)s+=Math.hypot(pts[i].x-p
 function at(pts,u){u=clamp(u,0,1);let d=u*plen(pts);for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],l=Math.hypot(b.x-a.x,b.y-a.y);if(d<=l||i===pts.length-1){const k=l?Math.min(1,d/l):0;return {x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k}}d-=l}return pts[pts.length-1]}
 function rev(pts){return pts.slice().reverse()}
 function cat(...ps){const o=[];ps.forEach(p=>p.forEach(q=>{const l=o[o.length-1];if(!l||l.x!==q.x||l.y!==q.y)o.push(q)}));return o}
-let L=null,E,S,step=0,T0=0,raf=0,last=0,paused=!!opts.paused,dead=false,pausedAt=0;
+let L=null,E,S,step=0,raf=0,paused=!!opts.paused,dead=false;
 function pk(c){const r=el('rect',{x:-L.pw/2,y:-L.ph/2,width:L.pw,height:L.ph,rx:4,class:'pkt '+(c||'')},E.pk);const o={el:r};S.items.push(o);put(o,-99,-99,0);return o}
 function dot(c){const r=el('circle',{r:L.dr,cx:0,cy:0,class:'dot '+(c||'')},E.pk);const o={el:r};S.items.push(o);put(o,-99,-99,0);return o}
 function put(o,x,y,a){if(typeof x==='object'){a=y;y=x.y;x=x.x}o.x=x;o.y=y;o.a=a==null?1:a;o.el.setAttribute('transform',`translate(${x.toFixed(1)} ${y.toFixed(1)})`);o.el.style.opacity=o.a}
@@ -162,7 +203,7 @@ SCENE.modes[0]={enter(){labels(3,ADMIN);vsub(0,'管理容器');cap('VMS 管理�
   E.act[3].forEach((a,i)=>a.b.classList.toggle('on',i===k&&u<1.2))}};
 /* 第 2 步：三个入口，同一套 REST API */
 SCENE.modes[1]={enter(){labels(3,ADMIN);vsub(0,'REST API','slate-t');cap('三个入口，同一套 REST API','slate-t');S.v.m=[dot('v'),dot('v'),dot('v')]},
- frame(t){const per=4.8,u=t%per;let lit=false;
+ frame(t){const per=managementPeriod(),u=t%per;let lit=false;
   S.v.m.forEach((o,i)=>{const r=toVms(3,i,0),t0=0.2+i*1.1,d=dur(r);const p=run(o,r,u,t0,d,0.25);if(p>1&&u<t0+d+0.6)lit=true;
    E.act[3][i].b.classList.toggle('on',u>=t0&&u<t0+0.6)});
   E.vms[0].b.classList.toggle('on',lit);E.admLn.classList.toggle('lit',u<4)}};
@@ -187,11 +228,12 @@ SCENE.modes[3]={enter(){labels(3,['客户端 1','客户端 2','客户端 3']);
 SCENE.modes[4]={enter(){labels(4,['邮件','Webhook','Syslog','Prometheus']);vsub(0,'REST API');
   cap('配置告警通知，Prometheus 定时抓取指标','slate-t','告警通知与 Prometheus 抓取');
   S.v.n=[0,1,2].map(()=>dot('rose'));S.v.q=dot('v');S.v.a=dot('ok')},
- frame(t){const per=7.6,u=t%per,o3=E.cn[2];
+ frame(t){const per=monitoringPeriod(),u=t%per,o3=E.cn[2];
   const dead=u>0.3;o3.x.style.opacity=fade(u,0.3,0.6);o3.b.classList.toggle('dead',dead);o3.dataB.classList.toggle('dead',dead);
   const al=u>2.3;E.vms[0].b.classList.toggle('hot',al&&u<per-0.4);setT(E.cn[0].st,al?'严重告警':'','st rose-t');
   S.v.n.forEach((o,i)=>{const rr=rev(toVms(4,i,0)),dd=dur(rr);const q=run(o,rr,u,2.8,dd,0.2);E.act[4][i].b.classList.toggle('hot',q>1&&u<per-0.4)});
-  const rq=toVms(4,3,0),dq=dur(rq);run(S.v.q,rq,u,4.6,dq,0.1);const pa=run(S.v.a,rev(rq),u,4.6+dq+0.3,dq,0.25);
+  const rq=toVms(4,3,0),dq=dur(rq),start=monitoringStart();
+  run(S.v.q,rq,u,start,dq,0.1);const pa=run(S.v.a,rev(rq),u,start+dq+.3,dq,0.25);
   E.act[4][3].b.classList.toggle('ok',pa>1&&u<per-0.3)}};
 /* 第 6 步：VMS 宿主坏了，换一台接着跑 */
 SCENE.modes[5]={enter(){labels(3,ADMIN);cap('VMS 切换宿主，存活节点继续提供数据服务','sage-t','VMS 恢复 · 存活节点继续提供数据服务');
@@ -216,15 +258,21 @@ function applyVis(){
   if(TG){const q=(TG.pos&&TG.pos())||L.tgl;tgl.style.left=(q.x/L.W*100)+'%';tgl.style.top=(q.y/L.H*100)+'%';setToggle(TG,TG.state)}
 }
 function newSim(){if(S)S.items.forEach(o=>o.el.remove());S={items:[],v:{}}}
-function loop(now){last=now;const t=Math.max(0,(now-T0)/1000);SCENE.modes[step].frame(t);raf=requestAnimationFrame(loop)}
-function run_(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;last=performance.now();raf=requestAnimationFrame(loop)}
-function enter(i){
+
+function loop(now){
+  const dt=advancePlayback(now,elapsed);
+  if(dt>0){elapsed+=dt;const t=elapsed;SCENE.modes[step].frame(t)}
+  raf=requestAnimationFrame(loop);
+}
+function run_(){cancelAnimationFrame(raf);if(paused||dead||reduce)return;playbackLast=performance.now();raf=requestAnimationFrame(loop)}
+function enter(i,target,beat=-1){
   step=i;cancelAnimationFrame(raf);newSim();
   SCENE.reset&&SCENE.reset();
   applyVis();
   const m=SCENE.modes[i];m.enter&&m.enter();
-  if(reduce){m.frame((SCENE.still||[])[i]||1.5);return}
-  m.frame(0);T0=pausedAt=performance.now();run_();
+  resetPlayback();
+  if(beat>=0)target=activeBeats?.list[beat]?.t??target;elapsed=target??(reduce?((SCENE.still||[])[i]||1.5):0);
+  m.frame(elapsed);run_();
 }
 const TGS=SCENE.toggles||[];
 function curTG(){return TGS.find(g=>g.step===step)}
@@ -233,18 +281,24 @@ TGS.forEach(TG=>{const v=qs.get(TG.param);TG.state=(TG.values||[]).indexOf(v)>-1
 tgl.addEventListener('click',()=>{const TG=curTG();if(!TG)return;setToggle(TG,TG.next(TG.state));enter(step)});
 function build(){L=SCENE.layout(mq.matches);svg.innerHTML='';E={};svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);SCENE.build();E.pk=el('g',{});
   svg.setAttribute('aria-label',T(ARIA));if(opts.onLayout)opts.onLayout(L.W/L.H,L.mobile)}
-function rebuild(){build();enter(step)}
+function rebuild(){
+  const position=paused&&true?(elapsed):undefined,beat=settledIndex(position);
+  build();enter(step,position,beat)}
 mq.addEventListener('change',rebuild);
 const onLang=()=>rebuild();document.addEventListener('ss-lang',onLang);
 build();enter(0);
 const ctrl={
+  beats(){return activeBeats},
+  time(){return elapsed},
+  seek(t){if(Number.isFinite(t)&&t>=0)enter(step,t)},
+  setRate(multiplier){if(Number.isFinite(multiplier)&&multiplier>0)playbackRate=.65*multiplier},
   show(i){enter(Math.max(0,Math.min(SCENE.modes.length-1,i)))},
-  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf);pausedAt=performance.now()},
-  resume(){if(!paused)return;paused=false;T0+=Math.max(0,performance.now()-pausedAt);run_()},
+  pause(){if(paused)return;paused=true;cancelAnimationFrame(raf)},
+  resume(){if(!paused)return;paused=false;run_()},
   destroy(){dead=true;cancelAnimationFrame(raf);mq.removeEventListener('change',rebuild);document.removeEventListener('ss-lang',onLang);host.innerHTML='';host.classList.remove('ssa-v-mgmt')},
   ratio(){return L.W/L.H},
   step(){return step},
-  sim(){return {step,v:S.v,n:S.items.length,t:(performance.now()-T0)/1000}}
+  sim(){return {step,v:S.v,n:S.items.length,t:elapsed}}
 };
 host.__anim=ctrl;
 return ctrl;

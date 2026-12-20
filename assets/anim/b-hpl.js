@@ -18,7 +18,19 @@ const titles = [
   ["HPL 的成绩适用于被测稠密双精度求解配置，AI 训练和存储性能需要独立工作负载。", "HPL applies to the FP64 dense solve under test. AI training and storage require their own workloads."]
 ];
 
+const playbackCues = [
+  [{"s":0,"t":1.04,"label":["查看稠密矩阵 A","Highlight Dense Matrix A"]},{"s":2,"t":3.04,"label":["查看FP64 求解","Highlight FP64 Solve"]},{"s":4,"t":5.04,"label":["查看解向量 x","Highlight Solution Vector x"]}],
+  [{"s":0,"t":0.79,"label":["查看P0","Highlight P0"]},{"s":1.5,"t":2.29,"label":["查看P1","Highlight P1"]},{"s":3,"t":3.79,"label":["查看P2","Highlight P2"]},{"s":4.5,"t":5.29,"label":["查看P3","Highlight P3"]}],
+  null,
+  null,
+  [{"s":0,"t":1.54,"label":["查看归一化残差","Highlight Residual"]},{"s":3,"t":4.54,"label":["查看Rmax","Highlight Rmax"]}],
+  [{"s":0,"t":1.04,"label":["查看HPL 覆盖","Highlight HPL Coverage"]}]
+];
+
 function mount(host, {onLayout, paused = false} = {}) {
+  let playbackRate = .65;
+  let manualFrame = false;
+  const beatClock = window.SS.beatClock();
   const mobileQuery = matchMedia('(max-width: 640px)');
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
   let step = 0, frame, last, elapsed, effects, svg, w, h, mobile;
@@ -65,13 +77,13 @@ function mount(host, {onLayout, paused = false} = {}) {
       const point = line.getPointAtLength(length * progress);
       const fade = Math.max(0, Math.min(1, age / 0.23, (span + 0.46 - age) / 0.23));
       block.setAttribute('transform', 'translate(' + point.x + ' ' + point.y + ')');
-      block.setAttribute('opacity', motionQuery.matches ? 1 : fade);
+      block.setAttribute('opacity', (motionQuery.matches && !manualFrame) ? 1 : fade);
     });
   }
 
   function highlight(item, index, count) {
     effects.push(time => {
-      if (motionQuery.matches) {
+      if ((motionQuery.matches && !manualFrame)) {
         item.setAttribute('opacity', index === count - 1 ? 0.75 : 0);
         return;
       }
@@ -91,7 +103,7 @@ function mount(host, {onLayout, paused = false} = {}) {
       'aria-label': local(titles[step]) + ' · ' + local(['示意，不代表实测数字', 'Schematic, no measured values'])}, host);
     draw[scenes[step].kind](scenes[step]);
     label(w / 2, h - 18, ['示意，不代表实测数字', 'Schematic, no measured values'], 'caption');
-    elapsed = motionQuery.matches ? 2.05 : 0;
+    (elapsed = motionQuery.matches ? 2.05 : 0, beatClock.reset());
     paint();
     onLayout?.(w / h, mobile);
     run();
@@ -101,8 +113,17 @@ function mount(host, {onLayout, paused = false} = {}) {
     for (const update of effects) update(elapsed % 6);
   }
 
+  function playbackSpec() {
+    const list = playbackCues[step];
+    return list?.length ? {T: 6, list} : null;
+  }
+
+  function advancePlayback(delta) {
+    return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+  }
+
   function tick(now) {
-    elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
+    elapsed += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
     last = now;
     paint();
     frame = requestAnimationFrame(tick);
@@ -249,6 +270,20 @@ function mount(host, {onLayout, paused = false} = {}) {
   document.addEventListener('ss-lang', rebuild);
   host.classList.add(id);
   const controller = {
+    time() { return elapsed % 6; },
+    seek(t) {
+      const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+      elapsed = seconds % (6);
+      beatClock.reset();
+      last = performance.now();
+      manualFrame = true;
+      try { paint(); } finally { manualFrame = false; }
+    },
+    beats() {
+      const spec = playbackSpec();
+      return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+    },
+    setRate(multiplier) { playbackRate = .65 * multiplier; },
     show(i) {
       step = Math.min(scenes.length - 1, Math.max(0, i));
       rebuild();

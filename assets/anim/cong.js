@@ -92,12 +92,32 @@
       block([x, y], tone);
     }
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => cycle;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[index];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const track of tracks) track(time);
     }
 
     function animate(now) {
-      if (last !== null) elapsed += Math.max(0, Math.min(.05, (now - last) / 1000));
+      if (last !== null) elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.max(0, Math.min(.05, (now - last) / 1000)), settled);
       last = now;
       paint(elapsed % cycle);
       frame = requestAnimationFrame(animate);
@@ -115,7 +135,7 @@
 
     function build() {
       const mobile = narrow.matches;
-      const reduced = motion.matches;
+      const reduced = motion.matches && !beatScenes[index];
       width = mobile ? 360 : 900;
       height = mobile ? 520 : 360;
       svg.replaceChildren();
@@ -133,6 +153,8 @@
         queue(center, options) { return queue(center, options, tracks, block); }});
       text([width / 2, height - 22], '示意，不代表实测数字', 'note');
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(0);
       play();
       onLayout?.(width / height, mobile);
@@ -151,6 +173,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return index; }
     };
     narrow.addEventListener('change', build);
@@ -294,6 +320,28 @@
         send(reverse, {at: 2, duration: 2.9, tone: 'control'});
       }
     }]
+  ];
+
+  const beatScenes = [
+    null,
+    null,
+    [
+      [0.24,3.532, "交换机加上拥塞标记后转发报文", "The switch marks congestion and forwards the packet"]
+    ],
+    [
+      [0.14,1.82, "接收端收到带标记的报文", "The receiver gets the marked packet"],
+      [1.84,4.792, "拥塞通知返回发送端", "The congestion notification returns to the sender"]
+    ],
+    [
+      [0.04,5.332, "发送变慢后，出口队列逐步排空", "Slower transmission lets the egress queue drain"]
+    ],
+    [
+      [0.1,1.732, "暂停通知到达相邻上游端口", "The pause reaches the adjacent upstream port"],
+      [1.8,4.992, "其他优先级的流量继续转发", "Traffic in other priorities keeps moving"]
+    ],
+    [
+      [0.2,4.932, "相邻链路暂停和端到端反馈同时起作用", "Link pause and end-to-end feedback both take effect"]
+    ]
   ];
 
   window.SSAnim = window.SSAnim || {};

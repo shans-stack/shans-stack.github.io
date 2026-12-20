@@ -17,6 +17,27 @@
     const svg = svgElement(host, 'svg', { class: id + '-scene', role: 'img' });
     let step = 0, raf = 0, elapsed = 0, last = 0, width, height, motion;
 
+    const frameClock = window.SS.beatClock();
+    let playbackRate = 1, settled = null;
+    const period = () => 4.9;
+    const playhead = () => elapsed % period();
+
+    function beats() {
+      const phase = beatScenes[step];
+      if (!phase) return null;
+      const english = window.SS_LANG === 'en';
+      return { T: period(), list: phase.map(([s, t, zh, en]) => ({ s, t, label: english ? en : zh })) };
+    }
+
+    function seek(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      const t = Math.max(0, Math.min(period() - 0.00001, seconds));
+      elapsed = t;
+      frameClock.reset();
+      svg.querySelectorAll('.' + id + '-ready').forEach(el => el.classList.remove(id + '-ready'));
+      paint(elapsed);
+    }
+
     function paint(time) {
       for (const { path, token, length, target, start, duration } of motion) {
         const progress = (time - start) / duration;
@@ -30,7 +51,7 @@
     function tick(now) {
       const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
       last = now;
-      elapsed += dt;
+      elapsed += frameClock.advance(playhead(), 0.65 * playbackRate * Math.min(0.08, dt), settled);
       const cycle = 4.9;
       if (elapsed >= cycle) {
         elapsed %= cycle;
@@ -123,6 +144,8 @@
       label(svg, width / 2, height - 19, '示意，不代表实测数字|Schematic, not measured', 'detail');
       if (onLayout) onLayout(width / height, mobile);
       elapsed = 0;
+      frameClock.reset();
+      settled = beats();
       paint(reduced.matches ? 4.5 : 0);
       run();
     }
@@ -145,6 +168,10 @@
         delete host.__anim;
       },
       ratio() { return width / height; },
+      beats,
+      time: playhead,
+      seek,
+      setRate(multiplier) { if (Number.isFinite(multiplier) && multiplier > 0) playbackRate = multiplier; },
       step() { return step; }
     };
     host.__anim = control;
@@ -217,6 +244,32 @@
         connect('counter', 'app', { style: 'control', start: 2.15 });
       }
     }
+  ];
+
+  const beatScenes = [
+    [
+      [0.34,1.11, "应用将配置交给 DOCA", "The application sends configuration to DOCA"],
+      [1.12,1.99, "DOCA 配置设备硬件路径", "DOCA configures the device data path"],
+      [2,3.672, "匹配报文沿硬件路径转发", "Matching packets traverse the hardware data path"]
+    ],
+    [
+      [0.34,1.11, "模板定义管线可匹配的字段", "A template defines fields the pipe can match"],
+      [1.12,2.092, "具体匹配规则装入硬件", "A concrete matching rule is installed in hardware"]
+    ],
+    [
+      [0.34,1.21, "入口报文进入匹配和改写规则", "The incoming packet matches the rewrite rule"],
+      [1.22,2.112, "改写后的报文转发到服务端口", "The rewritten packet is forwarded to the service port"]
+    ],
+    [
+      [0.28,1.04, "报文进入流表查找", "The packet enters the flow lookup"],
+      [1.06,2.33, "命中和未命中走不同分支", "Hits and misses take different branches"],
+      [2.34,3.272, "未命中报文进入指定处理路径", "The miss reaches the configured handling path"]
+    ],
+    [
+      [0.3,1.06, "报文进入绑定计数器的规则", "The packet reaches a rule with a bound counter"],
+      [1.08,2.012, "命中更新规则计数器", "The match updates the rule counter"],
+      [2.14,3.032, "应用查询计数器", "The application queries the counter"]
+    ]
   ];
 
   window.SSAnim = window.SSAnim || {};

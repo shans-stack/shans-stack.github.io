@@ -3,7 +3,18 @@
   const sizes = [[800, 350], [360, 440]];
   const steps = [["服务器里的 GPU 底板", "The GPU Baseboard Inside a Server"], ["GPU 在底板上交换数据", "GPUs Exchange Data Across the Baseboard"], ["节点内互联与节点间网络", "Intra-Node Fabric and Inter-Node Networking"], ["从 Hopper 到 Rubin 的底板", "Baseboards from Hopper to Rubin"], ["HGX、DGX 与整柜系统", "HGX, DGX, and Rack-Scale Systems"]];
 
+  const playbackCues = [
+    [{"s":1.3,"t":2.015,"label":["查看主机 CPU","Highlight Host CPU"]},{"s":2.1,"t":2.815,"label":["查看网卡","Highlight Network Adapter"]},{"s":2.9,"t":3.615,"label":["查看电源与散热","Highlight Power & Cooling"]}],
+    [{"s":0.1,"t":1.5,"label":["GPU → NVLink Switch","GPU → NVLink Switch"]},{"s":1.5,"t":2.94,"label":["NVLink Switch → GPU","NVLink Switch → GPU"]}],
+    [{"s":0.2,"t":1.7,"label":["网卡 → 外部","NIC → Network"]},{"s":1.7,"t":3.24,"label":["外部 → 网卡","Network → NIC"]}],
+    [{"s":0,"t":0.715,"label":["查看Hopper","Highlight Hopper"]},{"s":1.22,"t":1.935,"label":["查看Blackwell","Highlight Blackwell"]},{"s":2.44,"t":3.155,"label":["查看Blackwell Ultra","Highlight Blackwell Ultra"]},{"s":3.66,"t":4.375,"label":["查看Rubin","Highlight Rubin"]}],
+    [{"s":0,"t":0.715,"label":["查看HGX 底板","Highlight HGX Baseboard"]},{"s":1.5,"t":2.215,"label":["查看DGX 整机","Highlight Complete Server"]},{"s":3,"t":3.715,"label":["查看整柜 NVLink 域","Highlight Rack-Scale NVLink"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const media = matchMedia("(max-width: 640px)");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -62,7 +73,8 @@
         const progress = Math.max(0, Math.min(1, phase));
         const point = path.getPointAtLength(length * (reverse ? 1 - progress : progress));
         mark.setAttribute("transform", "translate(" + point.x + " " + point.y + ")");
-        mark.style.opacity = Math.max(0, Math.min(1, phase * 10, (1 - phase) * 10));
+        const landed = phase >= 1 && (phase - 1) * duration <= .12;
+        mark.style.opacity = landed ? .85 : Math.max(0, Math.min(1, phase * 10, (1 - phase) * 10));
       });
     }
 
@@ -199,11 +211,20 @@
     }
 
     function paint() {
-      for (const effect of effects) effect(elapsed, motion.matches);
+      for (const effect of effects) effect(elapsed, (motion.matches && !manualFrame));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[index];
+      return list?.length ? {T: 5.4, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
     }
 
     function frameTick(now) {
-      elapsed += Math.min(0.05, Math.max(0, (now - last) / 1000));
+      elapsed += advancePlayback(Math.min(0.05, Math.max(0, (now - last) / 1000)));
       last = now;
       paint();
       raf = requestAnimationFrame(frameTick);
@@ -232,9 +253,23 @@
     document.addEventListener("ss-lang", draw);
     layout();
     const controls = {
+      time() { return elapsed % 5.4; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (5.4);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(step) {
         index = Math.max(0, Math.min(scenes.length - 1, step));
-        elapsed = 0;
+        (elapsed = 0, beatClock.reset());
         draw();
         start();
       },

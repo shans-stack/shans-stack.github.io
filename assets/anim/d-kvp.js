@@ -42,7 +42,17 @@
   const layout = matchMedia('(max-width: 720px)');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
+  const playbackCues = [
+    null,
+    {"tabs":{"vllm":[{"s":0.45,"t":2.64,"label":["将 KV 写入 EXAScaler","Write KV to EXAScaler"]},{"s":3.75,"t":5.94,"label":["读回 KV 到 vLLM","Reload KV into vLLM"]}],"dynamo":[{"s":0.45,"t":2.64,"label":["将 KV 写入 EXAScaler","Write KV to EXAScaler"]},{"s":3.75,"t":5.94,"label":["读回 KV 到 Dynamo worker","Reload KV into Dynamo Worker"]}]}},
+    [{"s":0.45,"t":2.64,"label":["将 KV 写入 Infinia","Write KV to Infinia"]},{"s":3.75,"t":5.94,"label":["读回 KV 到 GPU 显存","Reload KV into GPU Memory"]}],
+    {"tabs":{"dynamo-infinia":[{"s":0.45,"t":2.64,"label":["将 KV 写入 Infinia","Write KV to Infinia"]},{"s":3.75,"t":5.94,"label":["读回 KV 到 Dynamo worker","Reload KV into Dynamo Worker"]}],"vllm-infinia":[{"s":0.45,"t":2.64,"label":["将 KV 写入 Infinia","Write KV to Infinia"]},{"s":3.75,"t":5.94,"label":["读回 KV 到 vLLM","Reload KV into vLLM"]}]}},
+    [{"s":0.45,"t":2.64,"label":["读回 KV 到 目标 GPU","Reload KV into Destination GPU"]},{"s":2.9,"t":2.96,"label":["追加新 KV","Append New KV"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    const beatClock = window.SS.beatClock();
     const svg = document.createElementNS(NS, 'svg');
     svg.classList.add(id + '-scene');
     svg.setAttribute('role', 'img');
@@ -160,8 +170,17 @@
       };
     }
 
+    function playbackSpec() {
+      const list = playbackCues[index]?.tabs ? playbackCues[index].tabs[key] || Object.values(playbackCues[index].tabs)[0] : playbackCues[index];
+      return list?.length ? {T: cycle, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(elapsed, delta * playbackRate, playbackSpec());
+    }
+
     function tick(now) {
-      elapsed += Math.min(50, Math.max(0, now - last)) / 1000;
+      elapsed += advancePlayback(Math.min(50, Math.max(0, now - last)) / 1000);
       last = now;
       draw(elapsed % cycle, false);
       frame = requestAnimationFrame(tick);
@@ -173,7 +192,7 @@
       frame = requestAnimationFrame(tick);
     }
     function rebuild() {
-      elapsed = 0;
+      (elapsed = 0, beatClock.reset());
       draw = build();
       draw(0, reducedMotion.matches);
       onLayout?.(ratio(), layout.matches);
@@ -184,6 +203,19 @@
       cancelAnimationFrame(frame);
     }
     const ctrl = {
+      time() { return elapsed % cycle; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        elapsed = seconds % (cycle);
+        beatClock.reset();
+        last = performance.now();
+        draw(elapsed % cycle, false);
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i, tab) { index = i; key = tab; rebuild(); },
       pause,
       resume() { if (paused) { paused = false; run(); } },

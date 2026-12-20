@@ -2,7 +2,18 @@
   const id = 'n-nvsw';
   const sizes = [[780, 326], [360, 366]];
 
+  const playbackCues = [
+    [{"s":0.55,"t":1.43,"label":["GPU A → NVLink Switch","GPU A → NVLink Switch"]},{"s":1.45,"t":2.29,"label":["NVLink Switch → GPU B","NVLink Switch → GPU B"]}],
+    [{"s":0.4,"t":1.16,"label":["GPU A → NVSwitch","Cluster Fabric Between Racks → Cluster Fabric Between Racks"]},{"s":1.2,"t":1.96,"label":["NVSwitch → GPU B","NVSwitch → GPU B"]},{"s":2.55,"t":3.31,"label":["网卡 A → 集群网络","Cluster Fabric Between Racks → Cluster Fabric Between Racks"]},{"s":3.35,"t":4.11,"label":["集群网络 → 网卡 B","Cluster Fabric → NIC B"]}],
+    [{"s":0.45,"t":1.015,"label":["查看H100 GPU","Highlight H100 GPU"]},{"s":1.9,"t":2.465,"label":["查看B200 GPU","Highlight B200 GPU"]}],
+    [{"s":0.45,"t":1.425,"label":["交换托盘 → NVL72","Rubin GPU → NVL72"]}],
+    [{"s":0.48,"t":1.32,"label":["Hopper → NVLink 4","Hopper → NVLink 4"]},{"s":1.88,"t":2.72,"label":["Blackwell / Ultra → NVLink 5","Blackwell / Ultra → NVLink 5"]}]
+  ];
+
   function mount(host, {onLayout, paused = false} = {}) {
+    let playbackRate = .65;
+    let manualFrame = false;
+    const beatClock = window.SS.beatClock();
     const layout = matchMedia('(max-width: 640px)');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const ns = 'http://www.w3.org/2000/svg';
@@ -173,11 +184,20 @@
     }
 
     function paint() {
-      for (const effect of effects) effect(time % 5.2, motion.matches);
+      for (const effect of effects) effect(time % 5.2, (motion.matches && !manualFrame));
+    }
+
+    function playbackSpec() {
+      const list = playbackCues[current];
+      return list?.length ? {T: 5.2, list} : null;
+    }
+
+    function advancePlayback(delta) {
+      return beatClock.advance(time, delta * playbackRate, playbackSpec());
     }
 
     function tick(now) {
-      time += Math.max(0, Math.min(.05, (now - last) / 1000));
+      time += advancePlayback(Math.max(0, Math.min(.05, (now - last) / 1000)));
       last = now;
       paint();
       raf = requestAnimationFrame(tick);
@@ -253,9 +273,23 @@
     svg.append(scene);
 
     const control = {
+      time() { return time % 5.2; },
+      seek(t) {
+        const seconds = Math.max(0, Number.isFinite(t) ? t : 0);
+        time = seconds % (5.2);
+        beatClock.reset();
+        last = performance.now();
+        manualFrame = true;
+        try { paint(); } finally { manualFrame = false; }
+      },
+      beats() {
+        const spec = playbackSpec();
+        return spec && {T: spec.T, list: spec.list.map(({s, t, label}) => ({s, t, label: label[window.SS_LANG === 'en' ? 1 : 0]}))};
+      },
+      setRate(multiplier) { playbackRate = .65 * multiplier; },
       show(i) {
         current = Math.max(0, Math.min(scenes.length - 1, i));
-        time = 0;
+        (time = 0, beatClock.reset());
         draw();
         start();
       },
